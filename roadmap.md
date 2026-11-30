@@ -1,5 +1,5 @@
 # Tasks
-- [x] Restrict each Find action to one backend gazetteer lookup without automatic retries.
-- [x] Enforce shared one-per-second Nominatim spacing, normalized caching and exact identification.
-- [x] Add linked OSM attribution to results/map and source attribution to copy/CSV.
-- [x] Verify search triggers, live lookup/cache, exports and global spacing.
+- [x] Add GBIF species search and sortable, paged occurrence table on a new batch page.
+- [x] Reuse single-record map review with prefilled locality, country and elevation.
+- [x] Save reviewed georeferences locally with original-record change remarks.
+- [x] Test mapping/change rules and verify the search–review–save flow.

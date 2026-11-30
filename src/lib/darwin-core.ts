@@ -48,7 +48,7 @@ export function toDarwinCore(input: StandardResultInput): DarwinCoreRow {
 }
 
 /** Quote every field; protect spreadsheet formulas without changing numeric coordinates. */
-function csvCell(value: string): string {
+export function csvCell(value: string): string {
   const formula = /^[\s]*[=+@]/.test(value) || /^[\t\r\n]/.test(value) || (/^\s*-/.test(value) && !/^-\d+(\.\d+)?$/.test(value));
   return `"${(formula ? `'${value}` : value).replaceAll('"', '""')}"`;
 }

@@ -48,3 +48,4 @@ use the editor.
 - CSV exports are browser-generated UTF-8 files with quoted fields and delayed URL cleanup; keep details tabs in `GeoreferenceDetails` — downloads need no server changes and the map remains viewport-bound.
 - Resolve only one parsed reference query per explicit search and return busy/no-match without polling or fallbacks — every provider call stays tied to a user action.
 - Share OSM attribution and clipboard provenance helpers in src/lib/osm.ts — result/map attribution and all georeference exports stay consistent.
+- GBIF batch search uses the public GBIF API in the browser and reuses GeoreferenceWorkspace for explicit row-Find lookups; reviews are stored locally by occurrence ID with immutable GBIF snapshots for change remarks — avoids altering source records or duplicating georeferencing logic.
