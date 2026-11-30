@@ -1,11 +1,18 @@
 import { fireEvent, render, screen, waitFor, cleanup } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { forwardRef, type ReactNode } from "react";
 import { Route } from "@/routes/index";
 import { OR_SETTINGS, FREE_ROUTER } from "@/lib/openrouter";
 import { resolveLocality } from "@/lib/resolve";
 
 vi.mock("@/lib/resolve", () => ({ resolveLocality: vi.fn().mockRejectedValue(new Error("Test search finished")) }));
 vi.mock("@/components/LocalityMap", () => ({ default: () => null }));
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...await importOriginal<typeof import("@tanstack/react-router")>(),
+  Link: forwardRef<HTMLAnchorElement, { to: string; children?: ReactNode }>(function TestLink({ to, children, ...props }, ref) {
+    return <a {...props} ref={ref} href={to}>{children}</a>;
+  }),
+}));
 
 afterEach(() => { cleanup(); localStorage.clear(); vi.clearAllMocks(); });
 

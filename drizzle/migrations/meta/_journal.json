@@ -1,0 +1,34 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1796045591844,
+      "tag": "0000_georef_api_cache_and_monitoring",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796045630312,
+      "tag": "0001_georef_fixed_window_limiter",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796045753007,
+      "tag": "0002_enable_georef_limiter_cleanup",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796045965711,
+      "tag": "0003_georef_preserve_upstream_cooldown",
+      "breakpoints": true
+    }
+  ]
+}

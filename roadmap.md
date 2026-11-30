@@ -4,3 +4,9 @@
 - [x] Fit the map to the available screen and remove examples and AI-off helper lines.
 - [x] Add a map distance tool with kilometres by default and converted units.
 - [x] Add optional country autocomplete and constrain all gazetteer searches.
+- [x] Add a public gazetteer-only JSON API with validation and CORS.
+- [x] Add persistent cache, upstream throttling, and hashed request monitoring.
+- [x] Add a fixed 60/minute SHA-256 IP limiter for uncached outgoing requests; exempt cache hits and delete rows older than one hour.
+- [x] Add supplied API help, OpenRefine steps with 1500 ms throttle, status review, and R example.
+- [x] Verify API contract, database limits/cache/throttle, help navigation, and desktop/mobile layout.
+- [ ] Configure a permitted Nominatim-compatible service and verify a real uncached lookup and repeat-cache hit (waiting for the user's service URL).

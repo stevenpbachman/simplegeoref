@@ -1,4 +1,4 @@
-import { ClientOnly, createFileRoute } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Copy, Loader2, MapPin, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -75,6 +75,7 @@ function Index() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-3">
+             <Button asChild variant="ghost" size="sm"><Link to="/api-help">API</Link></Button>
              <span className="hidden text-xs text-muted-foreground md:inline">{useAi ? `AI: ${ai.model}` : "AI off — gazetteer only"}</span>
              <label className="flex items-center gap-2 text-sm font-medium" title={ai.key ? "Use AI for locality searches" : "Add an OpenRouter key in AI settings to enable AI"}>
                <Switch aria-label="Use AI" checked={useAi} disabled={!ai.key || busy} onCheckedChange={setAiEnabled} />AI

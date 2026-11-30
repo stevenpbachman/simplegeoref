@@ -30,10 +30,15 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- OpenRouter is called from the browser with the user's own key kept in localStorage (`src/lib/openrouter.ts`); no server or Cloud — keeps keys off our servers, mirrors the Redlist Review app.
+- OpenRouter remains browser-only with the user's own localStorage key; Cloud powers only the gazetteer API cache and monitoring, never AI — keeps model keys off our servers.
 - Models only parse the locality and pick among gazetteer candidates; coordinates always come from Nominatim plus `src/lib/georef.ts` maths — avoids hallucinated coordinates.
 - Uncertainty uses the point-radius method (place extent + distance precision + direction precision) in `src/lib/georef.ts`, tested in `src/test/georef.test.ts`.
 - Leaflet map (`src/components/LocalityMap.tsx`) is loaded with React.lazy behind ClientOnly — Leaflet touches window at import.
 - Country autocomplete uses a local ISO country list; pass the selection to every Nominatim query and both AI prompts so fallbacks cannot escape the country constraint.
 - Map measurements keep a separate path and use the existing great-circle maths with display-only unit conversion so measuring never moves the georeferenced point.
 - Desktop results scroll independently beside a viewport-filling map so long explanations do not push the map off screen.
+- Browser and public API lookup share `src/lib/gazetteer.ts`; server-only API orchestration stays in `.server.ts` modules and never imports OpenRouter — prevents AI use and keeps lookup behavior aligned.
+- Public API system tables have service-role-only access; validate public queries before server-managed cache/log writes and never expose logs — public read-only callers cannot modify application data.
+- The public API requires a configured permitted Nominatim service and a database-backed global lease/throttle — the OSM public server prohibits offering generic geocoding APIs.
+- API IP limits use fixed minute buckets keyed by salted SHA-256 HMAC and are consumed only just before the first uncached outgoing call; cache hits are exempt and stale buckets are cleaned on requests plus hourly cron — avoids charging repeat queries and retaining raw IPs.
+- Keep `/georef` as the requested API alias and `/api/public/georef` as the auth-bypass external path, with one shared handler — site access restrictions must not break external callers using the public path.

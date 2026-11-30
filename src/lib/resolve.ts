@@ -1,9 +1,10 @@
 /** Resolve a locality string: model parses it, Nominatim supplies real coordinates, maths gives uncertainty. */
-import { applyOffset, bboxExtent, circleWkt, geojsonToWkt, type Geo, type LatLng, type Offset } from "./georef";
+import { applyOffset, bboxExtent, circleWkt, geojsonToWkt, type LatLng, type Offset } from "./georef";
 import { chatJson, type OrSettings } from "./openrouter";
 import type { Country } from "./countries";
+import { fallbackQueries, searchGazetteer, type Candidate } from "./gazetteer";
 
-export type Candidate = { name: string; lat: number; lng: number; type: string; osmUrl: string | null; bbox: [number, number, number, number]; geojson?: Geo; query: string };
+export type { Candidate } from "./gazetteer";
 export type Parsed = {
   queries: string[];
   offset: Offset | null;
@@ -33,14 +34,7 @@ async function nominatim(q: string, country: Country | null): Promise<Candidate[
   const wait = lastCall + 1100 - Date.now();
   if (wait > 0) await new Promise((r) => setTimeout(r, wait));
   lastCall = Date.now();
-  const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&limit=5&polygon_geojson=1&polygon_threshold=0.001&q=${encodeURIComponent(q)}${country ? `&countrycodes=${encodeURIComponent(country.code)}` : ""}`;
-  const res = await fetch(url, { headers: { "Accept-Language": "en" } });
-  if (!res.ok) throw new Error(`Gazetteer search failed (${res.status})`);
-  const rows = (await res.json()) as { display_name: string; lat: string; lon: string; type: string; category?: string; osm_type?: string; osm_id?: number; boundingbox: string[]; geojson?: Geo }[];
-  return rows.map((r) => ({
-    name: r.display_name, lat: Number(r.lat), lng: Number(r.lon), type: [r.category, r.type].filter(Boolean).join("/"), osmUrl: r.osm_type && r.osm_id ? `https://www.openstreetmap.org/${r.osm_type}/${r.osm_id}` : null,
-    bbox: r.boundingbox.map(Number) as [number, number, number, number], ...(r.geojson ? { geojson: r.geojson } : {}), query: q,
-  }));
+  return searchGazetteer(q, country);
 }
 
 const PARSE_SYS = `You are an expert biodiversity georeferencer following the Georeferencing Best Practices (Chapman & Wieczorek).
@@ -69,8 +63,7 @@ export async function resolveLocality(text: string, s: OrSettings | null, elevat
   const tryQ = async (q: string) => { if (tried.has(q)) return; tried.add(q); candidates.push(...(await nominatim(q, country))); };
   for (const q of parsed.queries.slice(0, 4)) { await tryQ(q); if (candidates.length >= 5) break; }
   // Fallback: drop the leading comma-separated part until something matches.
-  const parts = text.split(",").map((p) => p.trim()).filter(Boolean);
-  for (let i = 1; !candidates.length && i < parts.length; i++) await tryQ(parts.slice(i).join(", "));
+  for (const q of fallbackQueries(text)) { if (candidates.length) break; await tryQ(q); }
   if (!candidates.length) throw new Error(country ? `No gazetteer match found in ${country.name}. Try rewording the locality or changing the country.` : "No gazetteer match found. Try rewording the locality or adding the country.");
 
   let evidence: string[] = [];
