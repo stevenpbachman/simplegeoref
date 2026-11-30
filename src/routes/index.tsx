@@ -18,7 +18,7 @@ export const Route = createFileRoute("/")({
       { title: "Locality Georeferencer — locality text to coordinates" },
       { name: "description", content: "Turn a specimen locality description into decimal latitude and longitude with an uncertainty radius or WKT area." },
       { property: "og:title", content: "Locality Georeferencer" },
-      { property: "og:description", content: "Locality text to decimal coordinates with uncertainty, using open AI models and OpenStreetMap." },
+      { property: "og:description", content: "Locality text to decimal coordinates with uncertainty, using open AI models and GeoNames." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -129,18 +129,19 @@ function Index() {
                         ))}
                       </div>
                     </div>
+                    {radius === null && <p className="mt-2 text-xs text-muted-foreground">Uncertainty unavailable: the GeoNames record has no place extent. WKT requires a radius.</p>}
                     {mode === "radius" ? (
                       <div className="mt-3 flex items-end gap-2">
                         <label className="font-mono"><span className="sr-only">Uncertainty radius (m)</span>
-                          <input type="number" min={1} value={radius ?? ""} onChange={(e) => setRadius(Math.max(1, Number(e.target.value) || 1))} className="w-36 rounded border border-input bg-background px-2 py-1 text-xl" aria-label="Uncertainty radius (m)" />
+                          <input type="number" min={1} value={radius ?? ""} onChange={(e) => setRadius(e.target.value === "" ? null : Math.max(1, Number(e.target.value) || 1))} className="w-36 rounded border border-input bg-background px-2 py-1 text-xl" aria-label="Uncertainty radius (m)" />
                         </label>
-                        <span className="pb-1 text-sm text-muted-foreground">m ({((radius ?? 0) / 1000).toFixed(2)} km)</span>
-                        <Button variant="ghost" size="sm" className="ml-auto" onClick={() => copy(String(radius), "Radius")}><Copy className="h-3.5 w-3.5" /></Button>
+                        <span className="pb-1 text-sm text-muted-foreground">{radius === null ? "m" : `m (${(radius / 1000).toFixed(2)} km)`}</span>
+                        <Button variant="ghost" size="sm" className="ml-auto" disabled={radius === null} onClick={() => copy(String(radius), "Radius")}><Copy className="h-3.5 w-3.5" /></Button>
                       </div>
                     ) : (
                       <>
                         <textarea readOnly value={wkt} aria-label="WKT" className="mt-3 h-28 w-full resize-none rounded border border-input bg-background p-2 font-mono text-[11px]" />
-                        <Button variant="outline" size="sm" className="mt-1 gap-1.5" onClick={() => copy(wkt, "WKT")}><Copy className="h-3.5 w-3.5" />Copy WKT</Button>
+                        <Button variant="outline" size="sm" className="mt-1 gap-1.5" disabled={!wkt} onClick={() => copy(wkt, "WKT")}><Copy className="h-3.5 w-3.5" />Copy WKT</Button>
                       </>
                     )}
                   </div>
@@ -155,23 +156,23 @@ function Index() {
                   <div><dt className="text-xs text-muted-foreground">Method</dt>
                     <dd>{res.usedAi ? <>AI-assisted: open model <span className="font-mono text-xs">{res.model}</span> via OpenRouter parsed the text and chose the reference place; coordinates come from the gazetteer, never the model.</> : "Gazetteer only: best text match from the gazetteer (no AI)."}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Gazetteer source</dt>
-                    <dd>OpenStreetMap Nominatim · <span className="text-xs text-muted-foreground">{res.licence}</span></dd></div>
+                    <dd><a href="https://www.geonames.org/" target="_blank" rel="noreferrer" className="text-primary underline">GeoNames</a> · <span className="text-xs text-muted-foreground">{res.licence}</span></dd></div>
                   {searchedCountry && <div><dt className="text-xs text-muted-foreground">Country constraint</dt><dd>{searchedCountry}</dd></div>}
                   <div><dt className="text-xs text-muted-foreground">Reference place</dt>
-                    <dd>{res.chosen.osmUrl ? <a href={res.chosen.osmUrl} target="_blank" rel="noreferrer" className="text-primary underline">{res.chosen.name}</a> : res.chosen.name} <span className="text-xs text-muted-foreground">({res.chosen.type})</span>
+                    <dd>{res.chosen.recordUrl ? <a href={res.chosen.recordUrl} target="_blank" rel="noreferrer" className="text-primary underline">{res.chosen.name}</a> : res.chosen.name} <span className="text-xs text-muted-foreground">({res.chosen.type})</span>
                       <div className="font-mono text-xs text-muted-foreground">{res.chosen.lat.toFixed(5)}, {res.chosen.lng.toFixed(5)}</div></dd></div>
                   <div><dt className="text-xs text-muted-foreground">Gazetteer searches</dt>
                     <dd><ul className="list-disc pl-4 text-xs">{res.queriesTried.map((t) => <li key={t}>{t}</li>)}</ul></dd></div>
                   {res.parsed.offset && <div><dt className="text-xs text-muted-foreground">Offset applied</dt><dd>{res.parsed.offset.distance} {res.parsed.offset.unit} {String(res.parsed.offset.direction)} of the reference place</dd></div>}
                   {res.parsed.elevation && <div><dt className="text-xs text-muted-foreground">Elevation</dt><dd>{res.parsed.elevation.min}–{res.parsed.elevation.max} m (shown as elevation band)</dd></div>}
-                  <div><dt className="text-xs text-muted-foreground">Uncertainty</dt><dd>Point-radius method: extent of the reference place{res.parsed.offset ? " + distance precision + direction precision" : ""} = {res.radius.toLocaleString()} m</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Uncertainty</dt><dd>{res.radius === null ? "Unavailable: GeoNames supplies a coordinate but no bounding box for this record; no place extent or full point-radius uncertainty can be inferred." : <>Point-radius method: extent of the reference place{res.parsed.offset ? " + distance precision + direction precision" : ""} = {res.radius.toLocaleString()} m</>}</dd></div>
                   {res.reasoning && <div><dt className="text-xs text-muted-foreground">{res.usedAi ? "AI reasoning" : "Note"}</dt><dd>{res.reasoning}</dd></div>}
                   {res.evidence.length > 0 && <div><dt className="text-xs text-muted-foreground">Evidence used</dt><dd><ul className="list-disc pl-4 text-xs">{res.evidence.map((t, i) => <li key={i}>{t}</li>)}</ul></dd></div>}
                   {res.parsed.notes && <div><dt className="text-xs text-muted-foreground">Parsing notes</dt><dd className="text-xs">{res.parsed.notes}</dd></div>}
                 </dl>
                 {res.candidates.length > 1 && (
                   <details><summary className="cursor-pointer text-muted-foreground">{res.candidates.length} gazetteer matches considered</summary>
-                    <ul className="mt-2 space-y-1 text-xs">{res.candidates.map((c, i) => <li key={i} className={c === res.chosen ? "font-medium" : "text-muted-foreground"}>{c.osmUrl ? <a href={c.osmUrl} target="_blank" rel="noreferrer" className="underline">{c.name}</a> : c.name} ({c.type})</li>)}</ul>
+                    <ul className="mt-2 space-y-1 text-xs">{res.candidates.map((c, i) => <li key={i} className={c === res.chosen ? "font-medium" : "text-muted-foreground"}>{c.recordUrl ? <a href={c.recordUrl} target="_blank" rel="noreferrer" className="underline">{c.name}</a> : c.name} ({c.type})</li>)}</ul>
                   </details>
                 )}
               </div>

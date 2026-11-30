@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiHelpRouteImport } from './routes/api-help'
 import { Route as GeorefRouteImport } from './routes/georef'
+import { Route as ApiPublicGazetteerRouteImport } from './routes/api/public/gazetteer'
 import { Route as ApiPublicGeorefRouteImport } from './routes/api/public/georef'
 
 const IndexRoute = IndexRouteImport.update({
@@ -29,6 +30,11 @@ const GeorefRoute = GeorefRouteImport.update({
   path: '/georef',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicGazetteerRoute = ApiPublicGazetteerRouteImport.update({
+  id: '/api/public/gazetteer',
+  path: '/api/public/gazetteer',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicGeorefRoute = ApiPublicGeorefRouteImport.update({
   id: '/api/public/georef',
   path: '/api/public/georef',
@@ -39,12 +45,14 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/api-help': typeof ApiHelpRoute
   '/georef': typeof GeorefRoute
+  '/api/public/gazetteer': typeof ApiPublicGazetteerRoute
   '/api/public/georef': typeof ApiPublicGeorefRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/api-help': typeof ApiHelpRoute
   '/georef': typeof GeorefRoute
+  '/api/public/gazetteer': typeof ApiPublicGazetteerRoute
   '/api/public/georef': typeof ApiPublicGeorefRoute
 }
 export interface FileRoutesById {
@@ -52,20 +60,38 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/api-help': typeof ApiHelpRoute
   '/georef': typeof GeorefRoute
+  '/api/public/gazetteer': typeof ApiPublicGazetteerRoute
   '/api/public/georef': typeof ApiPublicGeorefRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/api-help' | '/georef' | '/api/public/georef'
+  fullPaths:
+    | '/'
+    | '/api-help'
+    | '/georef'
+    | '/api/public/gazetteer'
+    | '/api/public/georef'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/api-help' | '/georef' | '/api/public/georef'
-  id: '__root__' | '/' | '/api-help' | '/georef' | '/api/public/georef'
+  to:
+    | '/'
+    | '/api-help'
+    | '/georef'
+    | '/api/public/gazetteer'
+    | '/api/public/georef'
+  id:
+    | '__root__'
+    | '/'
+    | '/api-help'
+    | '/georef'
+    | '/api/public/gazetteer'
+    | '/api/public/georef'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ApiHelpRoute: typeof ApiHelpRoute
   GeorefRoute: typeof GeorefRoute
+  ApiPublicGazetteerRoute: typeof ApiPublicGazetteerRoute
   ApiPublicGeorefRoute: typeof ApiPublicGeorefRoute
 }
 
@@ -92,6 +118,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof GeorefRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/gazetteer': {
+      id: '/api/public/gazetteer'
+      path: '/api/public/gazetteer'
+      fullPath: '/api/public/gazetteer'
+      preLoaderRoute: typeof ApiPublicGazetteerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/georef': {
       id: '/api/public/georef'
       path: '/api/public/georef'
@@ -106,6 +139,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ApiHelpRoute: ApiHelpRoute,
   GeorefRoute: GeorefRoute,
+  ApiPublicGazetteerRoute: ApiPublicGazetteerRoute,
   ApiPublicGeorefRoute: ApiPublicGeorefRoute,
 }
 export const routeTree = rootRouteImport

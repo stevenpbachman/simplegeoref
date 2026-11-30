@@ -9,4 +9,7 @@
 - [x] Add a fixed 60/minute SHA-256 IP limiter for uncached outgoing requests; exempt cache hits and delete rows older than one hour.
 - [x] Add supplied API help, OpenRefine steps with 1500 ms throttle, status review, and R example.
 - [x] Verify API contract, database limits/cache/throttle, help navigation, and desktop/mobile layout.
-- [ ] Configure a permitted Nominatim-compatible service and verify a real uncached lookup and repeat-cache hit (waiting for the user's service URL).
+- [x] Switch web app and API gazetteer searches, sources, and help to GeoNames.
+- [x] Share server-side caching and enforce GeoNames hourly/daily credits across web and API searches.
+- [x] Preserve honest uncertainty when a GeoNames record has no bounding box.
+- [ ] Configure a GeoNames username and verify a real lookup plus repeat-cache hit (waiting for the user's username).

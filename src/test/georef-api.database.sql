@@ -28,7 +28,7 @@ BEGIN
   IF EXISTS (SELECT 1 FROM public.georef_limits WHERE ip_hash=old_ip) THEN RAISE EXCEPTION 'Old limiter row survived'; END IF;
 
   -- Global lease and spacing are shared, not per IP or worker.
-  UPDATE public.georef_service SET search_url='https://gazetteer.example/search',lease_until=NULL,lease_token=NULL,next_allowed=clock_timestamp(),interval_ms=1100 WHERE id=true;
+  UPDATE public.georef_service SET geonames_username='test-account',lease_until=NULL,lease_token=NULL,next_allowed=clock_timestamp(),interval_ms=1100 WHERE id=true;
   result := public.georef_acquire(locality,'',token);
   IF result->>'state' <> 'acquired' THEN RAISE EXCEPTION 'Failed to acquire global lease'; END IF;
   result := public.georef_acquire(locality || '-other','',other_token);
@@ -42,6 +42,20 @@ BEGIN
   slot_wait := public.georef_upstream_slot(token);
   IF slot_wait < 80000 THEN RAISE EXCEPTION 'Upstream cooldown was ignored'; END IF;
   IF (SELECT next_allowed FROM public.georef_service WHERE id=true) IS DISTINCT FROM next_at THEN RAISE EXCEPTION 'Cooldown extended by rejected call'; END IF;
+
+  -- GeoNames credits are shared across app/API and capped per UTC hour/day.
+  UPDATE public.georef_service SET credit_hour=date_trunc('hour',clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',hour_calls=999,credit_day=date_trunc('day',clock_timestamp() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC',day_calls=9999 WHERE id=true;
+  result := public.geonames_outgoing(token,ip,false);
+  IF (result->>'allowed')::boolean IS DISTINCT FROM true THEN RAISE EXCEPTION 'Last valid GeoNames credit rejected'; END IF;
+  IF (SELECT hour_calls FROM public.georef_service WHERE id=true) <> 1000 OR (SELECT day_calls FROM public.georef_service WHERE id=true) <> 10000 THEN RAISE EXCEPTION 'Credit counters incorrect'; END IF;
+  result := public.geonames_outgoing(token,ip,false);
+  IF (result->>'allowed')::boolean IS DISTINCT FROM false OR (result->>'retryAfterSeconds')::integer NOT BETWEEN 1 AND 86400 THEN RAISE EXCEPTION 'Daily GeoNames cap ignored'; END IF;
+  UPDATE public.georef_service SET day_calls=1 WHERE id=true;
+  result := public.geonames_outgoing(token,ip,false);
+  IF (result->>'allowed')::boolean IS DISTINCT FROM false OR (result->>'retryAfterSeconds')::integer NOT BETWEEN 1 AND 3600 THEN RAISE EXCEPTION 'Hourly GeoNames cap ignored'; END IF;
+  UPDATE public.georef_service SET credit_hour=credit_hour-interval '1 hour',credit_day=credit_day-interval '1 day' WHERE id=true;
+  result := public.geonames_outgoing(token,ip,false);
+  IF (result->>'allowed')::boolean IS DISTINCT FROM true OR (SELECT hour_calls FROM public.georef_service WHERE id=true)<>1 OR (SELECT day_calls FROM public.georef_service WHERE id=true)<>1 THEN RAISE EXCEPTION 'GeoNames counters failed to roll over'; END IF;
 
   -- Successful/no-match responses are persisted and returned without a lease.
   PERFORM public.georef_release(token,locality,'','{"status":"no_match"}'::jsonb);

@@ -1,8 +1,8 @@
-/** Resolve a locality string: model parses it, Nominatim supplies real coordinates, maths gives uncertainty. */
-import { applyOffset, bboxExtent, circleWkt, geojsonToWkt, type LatLng, type Offset } from "./georef";
+/** Resolve a locality string: model parses it, GeoNames supplies coordinates, maths gives uncertainty when extent is known. */
+import { applyOffset, circleWkt, geojsonToWkt, type LatLng, type Offset } from "./georef";
 import { chatJson, type OrSettings } from "./openrouter";
 import type { Country } from "./countries";
-import { fallbackQueries, searchGazetteer, type Candidate } from "./gazetteer";
+import { candidateExtent, fallbackQueries, GEONAMES_LICENCE, searchGazetteer, type Candidate } from "./gazetteer";
 
 export type { Candidate } from "./gazetteer";
 export type Parsed = {
@@ -14,7 +14,7 @@ export type Parsed = {
 };
 export type Result = {
   point: LatLng;
-  radius: number;
+  radius: number | null;
   wkt: string;            // place outline when the locality is an area, otherwise the uncertainty circle
   areaWkt: string | null; // outline of the chosen place, when the gazetteer has one
   chosen: Candidate;
@@ -27,15 +27,6 @@ export type Result = {
   evidence: string[];
   licence: string;
 };
-
-let lastCall = 0;
-async function nominatim(q: string, country: Country | null): Promise<Candidate[]> {
-  // Nominatim usage policy: at most one request per second.
-  const wait = lastCall + 1100 - Date.now();
-  if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-  lastCall = Date.now();
-  return searchGazetteer(q, country);
-}
 
 const PARSE_SYS = `You are an expert biodiversity georeferencer following the Georeferencing Best Practices (Chapman & Wieczorek).
 Parse a specimen locality description. NEVER output coordinates.
@@ -60,7 +51,7 @@ export async function resolveLocality(text: string, s: OrSettings | null, elevat
   if (elevation) parsed.elevation = elevation;
   const candidates: Candidate[] = [];
   const tried = new Set<string>();
-  const tryQ = async (q: string) => { if (tried.has(q)) return; tried.add(q); candidates.push(...(await nominatim(q, country))); };
+  const tryQ = async (q: string) => { if (tried.has(q)) return; tried.add(q); candidates.push(...(await searchGazetteer(q, country))); };
   for (const q of parsed.queries.slice(0, 4)) { await tryQ(q); if (candidates.length >= 5) break; }
   // Fallback: drop the leading comma-separated part until something matches.
   for (const q of fallbackQueries(text)) { if (candidates.length) break; await tryQ(q); }
@@ -79,10 +70,12 @@ export async function resolveLocality(text: string, s: OrSettings | null, elevat
   const chosen = candidates[idx];
   if (!chosen) throw new Error("No reference place was selected.");
   const base = { lat: chosen.lat, lng: chosen.lng };
-  const extent = bboxExtent(base, chosen.bbox);
+  const extent = candidateExtent(chosen);
   const offset = parsed.offset && isFinite(Number(parsed.offset.distance)) && parsed.offset.distance > 0 ? parsed.offset : null;
-  const { point, radius } = applyOffset(base, extent, offset);
+  const projected = applyOffset(base, extent ?? 0, offset);
+  const point = projected.point;
+  const radius = extent === null ? null : Math.max(projected.radius, 1);
   const areaWkt = geojsonToWkt(chosen.geojson);
-  const wkt = !offset && areaWkt ? areaWkt : circleWkt(point, Math.max(radius, 1));
-  return { point, radius: Math.max(radius, 1), wkt, areaWkt, chosen, candidates, parsed: { ...parsed, offset }, reasoning, usedAi, model: usedAi ? s?.model ?? null : null, queriesTried: [...tried], evidence, licence: "Data © OpenStreetMap contributors, ODbL 1.0" };
+  const wkt = !offset && areaWkt ? areaWkt : radius === null ? "" : circleWkt(point, radius);
+  return { point, radius, wkt, areaWkt, chosen, candidates, parsed: { ...parsed, offset }, reasoning, usedAi, model: usedAi ? s?.model ?? null : null, queriesTried: [...tried], evidence, licence: GEONAMES_LICENCE };
 }

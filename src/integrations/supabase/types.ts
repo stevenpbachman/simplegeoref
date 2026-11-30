@@ -79,6 +79,11 @@ export type Database = {
       }
       georef_service: {
         Row: {
+          credit_day: string | null
+          credit_hour: string | null
+          day_calls: number
+          geonames_username: string | null
+          hour_calls: number
           id: boolean
           interval_ms: number
           lease_token: string | null
@@ -87,6 +92,11 @@ export type Database = {
           search_url: string | null
         }
         Insert: {
+          credit_day?: string | null
+          credit_hour?: string | null
+          day_calls?: number
+          geonames_username?: string | null
+          hour_calls?: number
           id?: boolean
           interval_ms?: number
           lease_token?: string | null
@@ -95,6 +105,11 @@ export type Database = {
           search_url?: string | null
         }
         Update: {
+          credit_day?: string | null
+          credit_hour?: string | null
+          day_calls?: number
+          geonames_username?: string | null
+          hour_calls?: number
           id?: boolean
           interval_ms?: number
           lease_token?: string | null
@@ -109,6 +124,10 @@ export type Database = {
       [_ in never]: never
     }
     Functions: {
+      geonames_outgoing: {
+        Args: { p_count_ip: boolean; p_ip_hash: string; p_token: string }
+        Returns: Json
+      }
       georef_acquire: {
         Args: { p_country: string; p_locality: string; p_token: string }
         Returns: Json

@@ -9,7 +9,7 @@ const example = {
   status: "ok", query: { locality: "Mulanje", country: "Malawi" },
   decimalLatitude: -15.93, decimalLongitude: 35.60, coordinateUncertaintyInMeters: 2000,
   geodeticDatum: "WGS84", matchedName: "Mulanje", matchedCountry: "Malawi",
-  georeferenceSources: "OpenStreetMap Nominatim; way/<record id>; © OpenStreetMap contributors, ODbL 1.0",
+  georeferenceSources: "GeoNames; geonameId <record id>; https://www.geonames.org/<record id>/; Data © GeoNames, CC BY 4.0",
   georeferenceProtocol: "SimpleGeoRef gazetteer lookup", score: 100, alternatives: [],
 };
 const refine = `"${endpoint}?locality=" + escape(value, "url")\n  + "&country=" + escape(coalesce(cells["country"].value, ""), "url")`;
@@ -35,17 +35,17 @@ function ApiHelp() {
       <span className="font-display text-xl">SimpleGeoRef</span><Button asChild variant="outline" size="sm"><Link to="/"><ArrowLeft />Back to map</Link></Button>
     </div></header>
     <main className="mx-auto max-w-4xl space-y-8 px-4 py-8">
-      <section><h1 className="font-display text-3xl">Using SimpleGeoRef from other tools</h1><p className="mt-3 text-muted-foreground">SimpleGeoRef provides a simple read-only API for gazetteer-based georeferencing using OpenStreetMap Nominatim records. The AI interpretation method is only available in the web app. No caller API key is required.</p>
+      <section><h1 className="font-display text-3xl">Using SimpleGeoRef from other tools</h1><p className="mt-3 text-muted-foreground">SimpleGeoRef provides a simple read-only API for gazetteer-based georeferencing using GeoNames records. The AI interpretation method is only available in the web app. No caller API key is required.</p>
         <Code value={`GET ${endpoint}?locality=Mulanje&country=Malawi`} />
         <p className="text-sm text-muted-foreground">The guaranteed public path is <span className="break-all font-mono">{publicEndpoint}</span>. Use this path for external tools if site access restrictions are enabled.</p>
-        <p className="mt-3 text-sm">Uncached lookups require a configured self-hosted or permitted third-party Nominatim service. The OSM public server is not used by this API. Service availability is indicated in each response.</p>
+        <p className="mt-3 text-sm">Uncached lookups require the app’s GeoNames account to have web services enabled. App and API searches share the same cache safeguards and upstream allowance.</p>
       </section>
       <section><h2 className="font-display text-xl">Parameters</h2><dl className="mt-3 space-y-3 text-sm">
         <div><dt className="font-mono font-medium">locality</dt><dd>Required text, 1–300 characters after trimming. URL-encode the value.</dd></div>
         <div><dt className="font-mono font-medium">country</dt><dd>Optional country name or ISO two-letter code, up to 100 characters. Every search and fallback is constrained to this country.</dd></div>
       </dl></section>
       <section><h2 className="font-display text-xl">Example response</h2><p className="mt-2 text-sm text-muted-foreground">Illustrative values, not a verified gazetteer record; actual names, coordinates, extent and record IDs come from the configured service.</p><Code value={JSON.stringify(example, null, 2)} />
-        <p className="text-sm">The best Nominatim-ranked match is at the top level, with up to three further candidates in <code>alternatives</code>. Uncertainty is the radius from the gazetteer point to the farthest bounding-box corner, in metres. Offsets and elevation are not interpreted.</p>
+        <p className="text-sm">The best GeoNames-ranked match is at the top level, with up to three further candidates in <code>alternatives</code>. Where GeoNames includes a bounding box, uncertainty is the radius from the gazetteer point to its farthest corner, in metres. Otherwise <code>coordinateUncertaintyInMeters</code> is null even for an <code>ok</code> result. GeoNames does not provide place polygons here; offsets and elevation are not interpreted by the API.</p>
         <p className="mt-3 text-sm"><code>score</code> is a 0–100 text-overlap heuristic for the actual search string, not a probability or verified confidence. Check alternatives and sources before accepting results.</p>
       </section>
       <section><h2 className="font-display text-xl">Statuses, caching and limits</h2><ul className="mt-3 list-disc space-y-2 pl-5 text-sm">
@@ -53,7 +53,7 @@ function ApiHelp() {
         <li>Without a match, coordinate, uncertainty, match, source and score fields are null; alternatives are empty.</li>
         <li><code>rate_limited</code> includes <code>retryAfterSeconds</code>. Wait that long, then retry the same URL.</li>
         <li>Successful and no-match results are permanently cached by trimmed, lowercased locality and country. Cache hits do not consume the IP allowance or call the gazetteer.</li>
-        <li>Uncached outgoing requests have a fixed 60-per-minute allowance per hashed IP. Outgoing calls are serialized across all users and spaced according to the configured service policy (at least 1.1 seconds).</li>
+        <li>Uncached requests have a fixed 60-per-minute allowance per hashed IP. All app and API calls share GeoNames limits of 1,000 credits per UTC hour and 10,000 per UTC day, with at least 1.1 seconds between calls. Each search or fallback uses one credit. Upstream account usage elsewhere can reduce availability further.</li>
         <li>Monitoring stores timestamp, salted SHA-256 IP hash, query and status; never the raw IP. Do not send personal or confidential locality data. Limiter rows older than one hour are cleaned automatically.</li>
         <li>CORS allows all origins. Hosting outages or access restrictions outside the API can still return other HTTP statuses.</li>
       </ul></section>
@@ -75,7 +75,7 @@ function ApiHelp() {
         <p className="mt-3 text-sm text-muted-foreground">Tip: clean and standardise locality strings first (trim whitespace, cluster variants). It improves matches, and identical strings hit the cache.</p>
       </section>
       <section><h2 className="font-display text-xl">Using with R</h2><Code value={`library(httr2)\nresp <- request("${endpoint}") |>\n  req_url_query(locality = "Mulanje", country = "Malawi") |>\n  req_throttle(rate = 40 / 60) |>\n  req_perform() |>\n  resp_body_json()\nresp$decimalLatitude`} /><p className="text-sm text-muted-foreground">Check <code>resp$status</code> before accepting coordinates. Use the guaranteed public endpoint if site access restrictions are enabled.</p></section>
-      <section className="border-t border-border pt-5 text-xs text-muted-foreground">Data © OpenStreetMap contributors, ODbL 1.0. <a className="text-primary underline" href="https://operations.osmfoundation.org/policies/nominatim/" target="_blank" rel="noreferrer">Nominatim public service usage policy</a>: generic geocoding APIs must use their own or a permitted third-party service; regular bulk work has additional restrictions.</section>
+      <section className="border-t border-border pt-5 text-xs text-muted-foreground">Data © <a className="text-primary underline" href="https://www.geonames.org/" target="_blank" rel="noreferrer">GeoNames</a>, CC BY 4.0; provided without an accuracy warranty. <a className="text-primary underline" href="https://www.geonames.org/export/" target="_blank" rel="noreferrer">GeoNames terms and free-service limits</a>. Map tiles retain their own provider attribution.</section>
     </main>
   </div>;
 }

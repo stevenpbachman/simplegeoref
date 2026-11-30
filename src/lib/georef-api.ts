@@ -1,7 +1,6 @@
 import { z } from "zod";
 import { findCountry } from "./countries";
-import { bboxExtent } from "./georef";
-import type { Candidate } from "./gazetteer";
+import { candidateExtent, GEONAMES_LICENCE, type Candidate } from "./gazetteer";
 
 export const apiQuerySchema = z.object({ locality: z.string().trim().min(1).max(300), country: z.string().trim().max(100).default("") });
 export type ApiQuery = z.infer<typeof apiQuerySchema>;
@@ -22,9 +21,10 @@ export function matchFields(c: Candidate): ApiMatch {
   const terms = c.query.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
   const name = c.name.toLowerCase();
   const score = terms.length ? Math.round(100 * terms.filter((t) => name.includes(t)).length / terms.length) : 0;
-  return { decimalLatitude: c.lat, decimalLongitude: c.lng, coordinateUncertaintyInMeters: Math.max(1, Math.round(bboxExtent({ lat: c.lat, lng: c.lng }, c.bbox))), geodeticDatum: "WGS84", matchedName: c.name,
+  const extent = candidateExtent(c);
+  return { decimalLatitude: c.lat, decimalLongitude: c.lng, coordinateUncertaintyInMeters: extent === null ? null : Math.max(1, Math.round(extent)), geodeticDatum: "WGS84", matchedName: c.name,
     matchedCountry: c.country ?? findCountry(c.name.split(",").at(-1) ?? "")?.name ?? null,
-    georeferenceSources: `OpenStreetMap Nominatim; ${c.recordId ?? c.osmUrl ?? "record ID unavailable"}; © OpenStreetMap contributors, ODbL 1.0`, georeferenceProtocol: "SimpleGeoRef gazetteer lookup", score };
+    georeferenceSources: `GeoNames; geonameId ${c.recordId ?? "unavailable"}; ${c.recordUrl ?? "https://www.geonames.org/"}; ${GEONAMES_LICENCE}`, georeferenceProtocol: "SimpleGeoRef gazetteer lookup", score };
 }
 export function resultResponse(query: ApiQuery, candidates: Candidate[]): ApiResponse {
   const seen = new Set<string>();
