@@ -26,20 +26,10 @@ export const Route = createFileRoute("/")({
 
 const EXAMPLES = ["5 km N of Moshi, Kilimanjaro, Tanzania, 1800 m", "Kakamega Forest, Kenya", "12 mi SW of Ubud, Bali, 600–900 ft"];
 
-/** "1800", "1500-2000", "1500 – 2000 m", "6000 ft" → metres; null when blank or unreadable. */
-function parseElevation(t: string): { min: number; max: number } | null {
-  const nums = (t.replace(/(\d)\s*[-–—]\s*/g, "$1 ").match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
-  if (!nums.length) return null;
-  const f = /ft|feet|'/i.test(t) ? 0.3048 : 1;
-  const a = Math.round((nums[0] ?? 0) * f), b = Math.round((nums[1] ?? nums[0] ?? 0) * f);
-  return { min: Math.min(a, b), max: Math.max(a, b) };
-}
-
 function copy(text: string, what: string) { void navigator.clipboard.writeText(text).then(() => toast.success(`${what} copied`)); }
 
 function Index() {
   const [q, setQ] = useState("");
-  const [elev, setElev] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<Result | null>(null);
@@ -55,7 +45,7 @@ function Index() {
     if (!text.trim()) return;
     setBusy(true); setErr(null);
     try {
-      const r = await resolveLocality(text.trim(), ai.key ? ai : null, parseElevation(elev));
+      const r = await resolveLocality(text.trim(), ai.key ? ai : null, band.on ? { min: band.min, max: band.max } : null);
       setRes(r); setPoint(r.point); setRadius(r.radius); setFitKey(`${Date.now()}`);
       setMode(r.parsed.is_area && r.areaWkt && !r.parsed.offset ? "area" : "radius");
       if (r.parsed.elevation) setBand({ on: true, min: r.parsed.elevation.min - (r.parsed.elevation.min === r.parsed.elevation.max ? 100 : 0), max: r.parsed.elevation.max + (r.parsed.elevation.min === r.parsed.elevation.max ? 100 : 0) });
@@ -88,8 +78,13 @@ function Index() {
         <form onSubmit={(e) => { e.preventDefault(); void run(q); }} className="flex gap-2">
           <input aria-label="Locality" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. 5 km N of Moshi, Kilimanjaro, Tanzania, 1800 m"
             className="min-w-0 flex-1 rounded-md border border-input bg-card px-4 py-3 text-base shadow-xs outline-hidden focus:ring-3 focus:ring-ring/40" />
-          <input aria-label="Elevation (m)" value={elev} onChange={(e) => setElev(e.target.value)} placeholder="Elevation m, e.g. 1800 or 1500-2000"
-            className="w-56 shrink-0 rounded-md border border-input bg-card px-4 py-3 text-base shadow-xs outline-hidden focus:ring-3 focus:ring-ring/40" />
+          <div className="flex shrink-0 items-center gap-1 rounded-md border border-input bg-card px-3 shadow-xs" title="Elevation band (m)">
+            <span className="text-xs text-muted-foreground">Elev.</span>
+            <input aria-label="Minimum elevation (m)" type="number" value={band.min} onChange={(e) => setBand({ ...band, min: Number(e.target.value) })} className="w-20 bg-transparent px-1 py-2 text-base outline-hidden" />
+            <span>–</span>
+            <input aria-label="Maximum elevation (m)" type="number" value={band.max} onChange={(e) => setBand({ ...band, max: Number(e.target.value) })} className="w-20 bg-transparent px-1 py-2 text-base outline-hidden" />
+            <span className="text-xs text-muted-foreground">m</span>
+          </div>
           <Button type="submit" size="lg" disabled={busy || !q.trim()} className="h-auto gap-2 px-6">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Find
           </Button>
@@ -169,19 +164,12 @@ function Index() {
               </div>
             )}
 
-            <div className="rounded-lg border border-border bg-card p-5 text-sm">
-              <label className="flex items-center gap-2 font-medium"><input type="checkbox" checked={band.on} onChange={(e) => setBand({ ...band, on: e.target.checked })} />Elevation band</label>
-              <div className="mt-2 flex items-center gap-2">
-                <input aria-label="Minimum elevation (m)" type="number" value={band.min} onChange={(e) => setBand({ ...band, min: Number(e.target.value) })} className="w-24 rounded border border-input bg-background px-2 py-1" />
-                <span>–</span>
-                <input aria-label="Maximum elevation (m)" type="number" value={band.max} onChange={(e) => setBand({ ...band, max: Number(e.target.value) })} className="w-24 rounded border border-input bg-background px-2 py-1" />
-                <span className="text-muted-foreground">m</span>
-              </div>
-              <p className="mt-2 text-xs text-muted-foreground">Shades terrain inside the band in orange.</p>
-            </div>
           </section>
 
-          <section className="h-[70vh] min-h-[480px] overflow-hidden rounded-lg border border-border">
+          <section className="relative h-[70vh] min-h-[480px] overflow-hidden rounded-lg border border-border">
+            <label className="absolute bottom-6 left-3 z-[1000] flex items-center gap-2 rounded-md border border-border bg-card/95 px-3 py-1.5 text-sm font-medium shadow-sm">
+              <input type="checkbox" checked={band.on} onChange={(e) => setBand({ ...band, on: e.target.checked })} />Elevation band {band.min}–{band.max} m
+            </label>
             <ClientOnly fallback={<div className="h-full w-full bg-muted" />}>
               <Suspense fallback={<div className="h-full w-full bg-muted" />}>
                 <LocalityMap point={point} radius={radius} area={mode === "area" ? res?.areaWkt ?? null : null} candidates={res?.candidates ?? []} band={band} fitKey={fitKey}
