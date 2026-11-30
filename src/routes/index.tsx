@@ -9,6 +9,8 @@ import { loadOrSettings, saveOrSettings, FREE_ROUTER, type OrSettings } from "@/
 import { resolveLocality, type Result } from "@/lib/resolve";
 import { circleWkt } from "@/lib/georef";
 import { countries, findCountry } from "@/lib/countries";
+import { toDarwinCore } from "@/lib/darwin-core";
+import { GeoreferenceDetails } from "@/components/GeoreferenceDetails";
 
 const LocalityMap = lazy(() => import("@/components/LocalityMap"));
 
@@ -32,6 +34,8 @@ function Index() {
   const [q, setQ] = useState("");
   const [countryInput, setCountryInput] = useState("");
   const [searchedCountry, setSearchedCountry] = useState("");
+  const [searchedLocality, setSearchedLocality] = useState("");
+  const [georeferencedDate, setGeoreferencedDate] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<Result | null>(null);
@@ -53,6 +57,8 @@ function Index() {
     try {
       const r = await resolveLocality(text.trim(), useAi ? ai : null, band.on ? { min: band.min, max: band.max } : null, country);
       setSearchedCountry(country?.name ?? "");
+      setSearchedLocality(text);
+      setGeoreferencedDate(new Date().toISOString());
       setRes(r); setPoint(r.point); setRadius(r.radius); setFitKey(`${Date.now()}`);
       setMode(r.parsed.is_area && r.areaWkt && !r.parsed.offset ? "area" : "radius");
       if (r.parsed.elevation) setBand({ on: true, min: r.parsed.elevation.min - (r.parsed.elevation.min === r.parsed.elevation.max ? 100 : 0), max: r.parsed.elevation.max + (r.parsed.elevation.min === r.parsed.elevation.max ? 100 : 0) });
@@ -62,6 +68,7 @@ function Index() {
 
   const wkt = point && radius ? (mode === "area" && res?.areaWkt ? res.areaWkt : circleWkt(point, radius)) : "";
   const latlon = point ? `${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}` : "";
+  const standard = res && point ? toDarwinCore({ result: res, verbatimLocality: searchedLocality, selectedCountry: searchedCountry, point, radius, footprintWkt: wkt, georeferencedDate }) : null;
 
   return (
     <div className="flex min-h-dvh flex-col bg-background md:h-dvh md:overflow-hidden">
@@ -149,34 +156,7 @@ function Index() {
               )}
             </div>
 
-            {res && (
-              <div className="space-y-3 rounded-lg border border-border bg-card p-5 text-sm">
-                <h2 className="font-display text-lg">How it was found</h2>
-                <dl className="space-y-2">
-                  <div><dt className="text-xs text-muted-foreground">Method</dt>
-                    <dd>{res.usedAi ? <>AI-assisted: open model <span className="font-mono text-xs">{res.model}</span> via OpenRouter parsed the text and chose the reference place; coordinates come from the gazetteer, never the model.</> : "Gazetteer only: best text match from the gazetteer (no AI)."}</dd></div>
-                  <div><dt className="text-xs text-muted-foreground">Gazetteer source</dt>
-                    <dd><a href="https://www.geonames.org/" target="_blank" rel="noreferrer" className="text-primary underline">GeoNames</a> · <span className="text-xs text-muted-foreground">{res.licence}</span></dd></div>
-                  {searchedCountry && <div><dt className="text-xs text-muted-foreground">Country constraint</dt><dd>{searchedCountry}</dd></div>}
-                  <div><dt className="text-xs text-muted-foreground">Reference place</dt>
-                    <dd>{res.chosen.recordUrl ? <a href={res.chosen.recordUrl} target="_blank" rel="noreferrer" className="text-primary underline">{res.chosen.name}</a> : res.chosen.name} <span className="text-xs text-muted-foreground">({res.chosen.type})</span>
-                      <div className="font-mono text-xs text-muted-foreground">{res.chosen.lat.toFixed(5)}, {res.chosen.lng.toFixed(5)}</div></dd></div>
-                  <div><dt className="text-xs text-muted-foreground">Gazetteer searches</dt>
-                    <dd><ul className="list-disc pl-4 text-xs">{res.queriesTried.map((t) => <li key={t}>{t}</li>)}</ul></dd></div>
-                  {res.parsed.offset && <div><dt className="text-xs text-muted-foreground">Offset applied</dt><dd>{res.parsed.offset.distance} {res.parsed.offset.unit} {String(res.parsed.offset.direction)} of the reference place</dd></div>}
-                  {res.parsed.elevation && <div><dt className="text-xs text-muted-foreground">Elevation</dt><dd>{res.parsed.elevation.min}–{res.parsed.elevation.max} m (shown as elevation band)</dd></div>}
-                  <div><dt className="text-xs text-muted-foreground">Uncertainty</dt><dd>{res.radius === null ? "Unavailable: GeoNames supplies a coordinate but no bounding box for this record; no place extent or full point-radius uncertainty can be inferred." : <>Point-radius method: extent of the reference place{res.parsed.offset ? " + distance precision + direction precision" : ""} = {res.radius.toLocaleString()} m</>}</dd></div>
-                  {res.reasoning && <div><dt className="text-xs text-muted-foreground">{res.usedAi ? "AI reasoning" : "Note"}</dt><dd>{res.reasoning}</dd></div>}
-                  {res.evidence.length > 0 && <div><dt className="text-xs text-muted-foreground">Evidence used</dt><dd><ul className="list-disc pl-4 text-xs">{res.evidence.map((t, i) => <li key={i}>{t}</li>)}</ul></dd></div>}
-                  {res.parsed.notes && <div><dt className="text-xs text-muted-foreground">Parsing notes</dt><dd className="text-xs">{res.parsed.notes}</dd></div>}
-                </dl>
-                {res.candidates.length > 1 && (
-                  <details><summary className="cursor-pointer text-muted-foreground">{res.candidates.length} gazetteer matches considered</summary>
-                    <ul className="mt-2 space-y-1 text-xs">{res.candidates.map((c, i) => <li key={i} className={c === res.chosen ? "font-medium" : "text-muted-foreground"}>{c.recordUrl ? <a href={c.recordUrl} target="_blank" rel="noreferrer" className="underline">{c.name}</a> : c.name} ({c.type})</li>)}</ul>
-                  </details>
-                )}
-              </div>
-            )}
+            {res && standard && <GeoreferenceDetails result={res} country={searchedCountry} standard={standard} />}
 
           </section>
 

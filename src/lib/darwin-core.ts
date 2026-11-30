@@ -1,0 +1,61 @@
+import { findCountry } from "./countries";
+import { matchFields } from "./georef-api";
+import type { LatLng } from "./georef";
+import type { Result } from "./resolve";
+
+/** Only Darwin Core terms: display-only score/matchedName are kept in remarks. */
+export const DARWIN_CORE_FIELDS = [
+  "verbatimLocality", "locality", "country", "countryCode", "decimalLatitude", "decimalLongitude",
+  "geodeticDatum", "coordinateUncertaintyInMeters", "minimumElevationInMeters", "maximumElevationInMeters",
+  "footprintWKT", "footprintSRS", "georeferencedDate", "georeferenceProtocol", "georeferenceSources",
+  "georeferenceVerificationStatus", "georeferenceRemarks",
+] as const;
+export type DarwinCoreField = typeof DARWIN_CORE_FIELDS[number];
+export type DarwinCoreRow = Record<DarwinCoreField, string>;
+export type StandardResultInput = {
+  result: Result; verbatimLocality: string; selectedCountry: string; point: LatLng;
+  radius: number | null; footprintWkt: string; georeferencedDate: string;
+};
+
+export function toDarwinCore(input: StandardResultInput): DarwinCoreRow {
+  const { result, point, radius, footprintWkt } = input;
+  const matched = matchFields(result.chosen);
+  const country = matched.matchedCountry ?? input.selectedCountry;
+  const elevation = result.parsed.elevation;
+  const moved = Math.abs(point.lat - result.point.lat) > 1e-8 || Math.abs(point.lng - result.point.lng) > 1e-8;
+  const resized = radius !== result.radius;
+  const protocol = result.usedAi ? "SimpleGeoRef AI-assisted gazetteer lookup" : "SimpleGeoRef gazetteer lookup";
+  const remarks = [
+    `Reference place: ${result.chosen.name}.`, result.reasoning,
+    result.usedAi && result.model ? `AI model: ${result.model} via OpenRouter; coordinates from GeoNames.` : "No AI used.",
+    result.parsed.offset ? `Offset: ${result.parsed.offset.distance} ${result.parsed.offset.unit} ${result.parsed.offset.direction}.` : "",
+    result.evidence.length ? `Evidence: ${result.evidence.join("; ")}.` : "", result.parsed.notes ?? "",
+    moved ? "Coordinates manually adjusted after lookup." : "",
+    resized ? "Uncertainty radius manually adjusted after lookup." : "",
+    radius === null ? (result.radius === null ? "Coordinate uncertainty unavailable; the gazetteer record has no place extent." : "Coordinate uncertainty cleared after lookup.") : "",
+    "Gazetteer match is a suggestion, not a verified georeference.",
+  ].filter(Boolean).join(" ");
+  return {
+    verbatimLocality: input.verbatimLocality,
+    locality: input.verbatimLocality.trim(), country, countryCode: findCountry(country)?.code.toUpperCase() ?? "",
+    decimalLatitude: point.lat.toFixed(6), decimalLongitude: point.lng.toFixed(6), geodeticDatum: "WGS84",
+    coordinateUncertaintyInMeters: radius === null ? "" : String(radius),
+    minimumElevationInMeters: elevation ? String(Math.min(elevation.min, elevation.max)) : "",
+    maximumElevationInMeters: elevation ? String(Math.max(elevation.min, elevation.max)) : "",
+    footprintWKT: footprintWkt, footprintSRS: footprintWkt ? "EPSG:4326" : "",
+    georeferencedDate: input.georeferencedDate, georeferenceProtocol: protocol + (result.parsed.offset ? "; offset projection" : "") + (radius === null ? "" : "; point-radius method"),
+    georeferenceSources: matched.georeferenceSources ?? "", georeferenceVerificationStatus: "unverified", georeferenceRemarks: remarks,
+  };
+}
+
+/** Quote every field; protect spreadsheet formulas without changing numeric coordinates. */
+function csvCell(value: string): string {
+  const formula = /^[\s]*[=+@]/.test(value) || /^[\t\r\n]/.test(value) || (/^\s*-/.test(value) && !/^-\d+(\.\d+)?$/.test(value));
+  return `"${(formula ? `'${value}` : value).replaceAll('"', '""')}"`;
+}
+export function darwinCoreCsv(row: DarwinCoreRow): string {
+  return `${DARWIN_CORE_FIELDS.map(csvCell).join(",")}\r\n${DARWIN_CORE_FIELDS.map((key) => csvCell(row[key])).join(",")}\r\n`;
+}
+export function standardResultsText(row: DarwinCoreRow): string {
+  return DARWIN_CORE_FIELDS.map((key) => `${key}: ${row[key]}`).join("\n");
+}

@@ -12,4 +12,7 @@
 - [x] Switch web app and API gazetteer searches, sources, and help to GeoNames.
 - [x] Share server-side caching and enforce GeoNames hourly/daily credits across web and API searches.
 - [x] Preserve honest uncertainty when a GeoNames record has no bounding box.
-- [ ] Configure a GeoNames username and verify a real lookup plus repeat-cache hit (waiting for the user's username).
+- [ ] Configure a GeoNames username and verify a real lookup plus repeat-cache hit (paused while the user registers).
+- [ ] Add Darwin Core standard results, CSV download, and copy from the current result.
+- [ ] Split result details into How it was found and Standard results tabs.
+- [ ] Verify CSV contents, copied fields, manual adjustments, and tab layouts.
