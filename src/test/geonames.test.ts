@@ -35,6 +35,10 @@ describe("GeoNames gazetteer", () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ status: { value: 19, message: "hourly limit" } })));
     await expect(searchGeoNames("Mulanje", null, "test-account")).rejects.toMatchObject({ retryAfterSeconds: expect.any(Number) });
   });
+  it("explains account activation errors returned with HTTP 401", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ status: { value: 10, message: "user does not exist." } }, { status: 401 })));
+    await expect(searchGeoNames("Mulanje", null, "test-account")).rejects.toMatchObject({ message: "GeoNames account is invalid or web services are not enabled.", retryAfterSeconds: null });
+  });
   it("routes browser lookups through the shared server instead of Nominatim", async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json({ status: "ok", candidates: [] })); vi.stubGlobal("fetch", fetcher);
     await searchGazetteer("Mulanje", { code: "mw", name: "Malawi" });

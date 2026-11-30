@@ -35,18 +35,19 @@ export async function searchGeoNames(q: string, country: Country | null, usernam
   for (const [key, value] of Object.entries({ q, username, maxRows: "5", style: "FULL", inclBbox: "true", lang: "en", isNameRequired: "true" })) url.searchParams.set(key, value);
   if (country) url.searchParams.set("country", country.code.toUpperCase());
   const res = await fetch(url, { signal: AbortSignal.timeout(8000) });
-  if (!res.ok) {
-    const raw = res.headers.get("retry-after");
-    const retry = raw && /^\d+$/.test(raw) ? Number(raw) : raw ? Math.ceil((Date.parse(raw) - Date.now()) / 1000) : 60;
-    throw new GazetteerError(`Gazetteer search failed (${res.status})`, res.status === 429 ? Math.max(1, Number.isFinite(retry) ? retry : 60) : null);
-  }
-  const payload: unknown = await res.json();
+  // GeoNames returns account errors as JSON with HTTP 401 as well as HTTP 200.
+  const payload: unknown = await res.json().catch(() => null);
   const status = z.object({ status: z.object({ value: z.number(), message: z.string().optional() }) }).safeParse(payload);
   if (status.success) {
     const code = status.data.status.value;
     const now = new Date();
     const retry = code === 18 ? Math.ceil((Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1) - now.getTime()) / 1000) : code === 19 ? 3600 - now.getUTCMinutes() * 60 - now.getUTCSeconds() : code === 20 ? 86400 : null;
     throw new GazetteerError(code === 10 ? "GeoNames account is invalid or web services are not enabled." : `GeoNames service error (${code}).`, retry);
+  }
+  if (!res.ok) {
+    const raw = res.headers.get("retry-after");
+    const retry = raw && /^\d+$/.test(raw) ? Number(raw) : raw ? Math.ceil((Date.parse(raw) - Date.now()) / 1000) : 60;
+    throw new GazetteerError(`Gazetteer search failed (${res.status})`, res.status === 429 ? Math.max(1, Number.isFinite(retry) ? retry : 60) : null);
   }
   return parseGeoNames(payload, q, country);
 }
