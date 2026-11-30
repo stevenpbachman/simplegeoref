@@ -166,7 +166,7 @@ function Index() {
 
           </section>
 
-          <section className="relative h-[70vh] min-h-[480px] overflow-hidden rounded-lg border border-border">
+          <section className="relative isolate z-0 h-[70vh] min-h-[480px] overflow-hidden rounded-lg border border-border">
             <label className="absolute bottom-6 left-3 z-[1000] flex items-center gap-2 rounded-md border border-border bg-card/95 px-3 py-1.5 text-sm font-medium shadow-sm">
               <input type="checkbox" checked={band.on} onChange={(e) => setBand({ ...band, on: e.target.checked })} />Elevation band {band.min}–{band.max} m
             </label>
