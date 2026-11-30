@@ -2,7 +2,7 @@
 import { applyOffset, circleWkt, geojsonToWkt, type LatLng, type Offset } from "./georef";
 import { chatJson, type OrSettings } from "./openrouter";
 import type { Country } from "./countries";
-import { candidateExtent, fallbackQueries, NOMINATIM_LICENCE, searchGazetteer, type Candidate } from "./gazetteer";
+import { candidateExtent, NOMINATIM_LICENCE, searchGazetteer, type Candidate } from "./gazetteer";
 
 export type { Candidate } from "./gazetteer";
 export type Parsed = {
@@ -31,7 +31,7 @@ export type Result = {
 const PARSE_SYS = `You are an expert biodiversity georeferencer following the Georeferencing Best Practices (Chapman & Wieczorek).
 Parse a specimen locality description. NEVER output coordinates.
 Return JSON only:
-{"queries": string[]  // 1-4 gazetteer search strings for the reference place, most specific first, each "place, admin area, country" in English/modern spelling,
+{"queries": string[]  // one gazetteer search string for the reference place, most specific first, each "place, admin area, country" in English/modern spelling,
  "offset": {"distance": number, "unit": "km"|"m"|"mi", "direction": compass word like "N","NNE" or degrees, "distanceText": the number exactly as written} | null,
  "elevation": {"min": number, "max": number} | null  // metres; convert feet; single value => min=max,
  "is_area": boolean  // true when the locality is a named area (park, forest, mountain range, district) rather than a point,
@@ -49,12 +49,10 @@ export async function resolveLocality(text: string, s: OrSettings | null, elevat
     if (!Array.isArray(parsed.queries) || !parsed.queries.length) parsed.queries = [text];
   }
   if (elevation) parsed.elevation = elevation;
-  const candidates: Candidate[] = [];
-  const tried = new Set<string>();
-  const tryQ = async (q: string) => { if (tried.has(q)) return; tried.add(q); candidates.push(...(await searchGazetteer(q, country))); };
-  for (const q of parsed.queries.slice(0, 4)) { await tryQ(q); if (candidates.length >= 5) break; }
-  // Fallback: drop the leading comma-separated part until something matches.
-  for (const q of fallbackQueries(text)) { if (candidates.length) break; await tryQ(q); }
+  // One provider lookup per Find action; no fallback searches or retries.
+  const query = parsed.queries.find((q) => typeof q === "string" && q.trim())?.trim() ?? text;
+  parsed.queries = [query];
+  const candidates = await searchGazetteer(query, country);
   if (!candidates.length) throw new Error(country ? `No gazetteer match found in ${country.name}. Try rewording the locality or changing the country.` : "No gazetteer match found. Try rewording the locality or adding the country.");
 
   let evidence: string[] = [];
@@ -77,5 +75,5 @@ export async function resolveLocality(text: string, s: OrSettings | null, elevat
   const radius = extent === null ? null : Math.max(projected.radius, 1);
   const areaWkt = geojsonToWkt(chosen.geojson);
   const wkt = !offset && areaWkt ? areaWkt : radius === null ? "" : circleWkt(point, radius);
-  return { point, radius, wkt, areaWkt, chosen, candidates, parsed: { ...parsed, offset }, reasoning, usedAi, model: usedAi ? s?.model ?? null : null, queriesTried: [...tried], evidence, licence: NOMINATIM_LICENCE };
+  return { point, radius, wkt, areaWkt, chosen, candidates, parsed: { ...parsed, offset }, reasoning, usedAi, model: usedAi ? s?.model ?? null : null, queriesTried: [query], evidence, licence: NOMINATIM_LICENCE };
 }

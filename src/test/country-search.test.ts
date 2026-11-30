@@ -11,17 +11,24 @@ afterEach(() => { vi.unstubAllGlobals(); vi.clearAllMocks(); });
 const row: Candidate = { name: "Moshi, Tanzania", lat: -3.35, lng: 37.34, type: "place/town", bbox: [-3.4, -3.3, 37.3, 37.4], recordUrl: "https://www.openstreetmap.org/node/153209", recordId: "node/153209", query: "Moshi" };
 
 describe("country-constrained locality searches", () => {
-  it("constrains the initial search and every fallback to the selected country", async () => {
-    vi.mocked(lookupGazetteer).mockResolvedValueOnce({ status: "no_match", candidates: [] }).mockResolvedValueOnce({ status: "ok", candidates: [row] });
-    const result = await resolveLocality("unknown place, Moshi", null, null, { code: "tz", name: "Tanzania" });
-    expect(result.chosen.name).toBe("Moshi, Tanzania");
-    expect(lookupGazetteer).toHaveBeenCalledTimes(2);
-    for (const call of vi.mocked(lookupGazetteer).mock.calls) expect(call[0]?.data.country).toBe("tz");
+  it("makes one country-constrained search with no automatic fallback after no match", async () => {
+    vi.mocked(lookupGazetteer).mockResolvedValue({ status: "no_match", candidates: [] });
+    await expect(resolveLocality("unknown place, Moshi", null, null, { code: "tz", name: "Tanzania" })).rejects.toThrow("No gazetteer match found in Tanzania");
+    expect(lookupGazetteer).toHaveBeenCalledTimes(1);
+    expect(lookupGazetteer).toHaveBeenCalledWith({ data: { locality: "unknown place, Moshi", country: "tz" } });
   });
   it("leaves searches global when no country was added", async () => {
     vi.mocked(lookupGazetteer).mockResolvedValue({ status: "ok", candidates: [row] });
     await resolveLocality("Moshi", null);
     expect(vi.mocked(lookupGazetteer).mock.calls[0]?.[0]?.data.country).toBe("");
+  });
+  it("searches only the first reference query even when AI suggests several", async () => {
+    vi.mocked(chatJson).mockResolvedValueOnce({ queries: ["Moshi", "Kilimanjaro", "Tanzania"], offset: null, elevation: null, is_area: false });
+    vi.mocked(lookupGazetteer).mockResolvedValue({ status: "ok", candidates: [row] });
+    const result = await resolveLocality("Moshi", { key: "test-only-key", model: "test-model" });
+    expect(lookupGazetteer).toHaveBeenCalledTimes(1);
+    expect(lookupGazetteer).toHaveBeenCalledWith({ data: { locality: "Moshi", country: "" } });
+    expect(result.queriesTried).toEqual(["Moshi"]);
   });
   it("includes the selected country in AI parsing and candidate selection", async () => {
     vi.mocked(chatJson).mockResolvedValueOnce({ queries: ["Moshi"], offset: null, elevation: null, is_area: false }).mockResolvedValueOnce({ choice: 0, reasoning: "Matches Tanzania", evidence: [] });

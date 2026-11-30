@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { candidateExtent, parseNominatim, searchNominatim, searchGazetteer, NOMINATIM_URL } from "@/lib/gazetteer";
+import { candidateExtent, parseNominatim, searchNominatim, searchGazetteer } from "@/lib/gazetteer";
 import { lookupGazetteer } from "@/lib/gazetteer.functions";
 import { resolveLocality } from "@/lib/resolve";
 
@@ -24,16 +24,17 @@ describe("Nominatim web gazetteer", () => {
   });
   it("uses HTTPS Nominatim with country constraint, boundaries, and app identification", async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json([row])); vi.stubGlobal("fetch", fetcher);
-    await searchNominatim("Mulanje", { code: "mw", name: "Malawi" }, NOMINATIM_URL);
+    await searchNominatim("Mulanje", { code: "mw", name: "Malawi" }, "https://nominatim.openstreetmap.org/search");
     const url = new URL(String(fetcher.mock.calls[0]?.[0]));
     expect(url.origin).toBe("https://nominatim.openstreetmap.org");
     expect(url.searchParams.get("countrycodes")).toBe("mw");
     expect(url.searchParams.get("polygon_geojson")).toBe("1");
-    expect(fetcher.mock.calls[0]?.[1]?.headers["User-Agent"]).toContain("SimpleGeoRef");
+    expect(fetcher.mock.calls[0]?.[1]?.headers["User-Agent"]).toBe("SimpleGeoRef/1.0 (s.bachman@kew.org)");
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it("keeps upstream rate limiting explicit", async () => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(new Response("limited", { status: 429, headers: { "Retry-After": "90" } })));
-    await expect(searchNominatim("Mulanje", null, NOMINATIM_URL)).rejects.toMatchObject({ retryAfterSeconds: 90 });
+    await expect(searchNominatim("Mulanje", null, "https://nominatim.openstreetmap.org/search")).rejects.toMatchObject({ retryAfterSeconds: 90 });
   });
   it("sends web searches through the app-internal lookup without model keys", async () => {
     vi.mocked(lookupGazetteer).mockResolvedValue({ status: "ok", candidates: [] });

@@ -46,6 +46,25 @@ describe("web-only gazetteer orchestration", () => {
     expect(await lookupNominatim(query, request)).toMatchObject({ status: "rate_limited", retryAfterSeconds: 90 });
     expect(fetcher).not.toHaveBeenCalled();
   });
+  it("returns busy without polling, retrying or calling Nominatim", async () => {
+    mocks.rpc.mockResolvedValue({ data: { state: "busy", retryAfterSeconds: 1 }, error: null });
+    const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
+    expect(await lookupNominatim(query, request)).toMatchObject({ status: "rate_limited", retryAfterSeconds: 1 });
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+  it("normalizes trimmed lowercase locality and country aliases to the same cache key", async () => {
+    mocks.rpc.mockResolvedValue({ data: { state: "cached", response: { status: "ok", candidates: [candidate] } }, error: null });
+    await lookupNominatim({ locality: "  MULANJE  ", country: " MW " }, request);
+    expect(mocks.rpc).toHaveBeenCalledWith("web_gazetteer_acquire", expect.objectContaining({ p_locality: "nominatim:web:v1:mulanje", p_country: "mw" }));
+  });
+  it("does not retry a failed upstream call", async () => {
+    mocks.rpc.mockImplementation(async (name) => ({ data: name === "web_gazetteer_acquire" ? acquired : name === "georef_upstream_slot" ? 0 : name === "georef_take_limit" ? { allowed: true, retryAfterSeconds: 0 } : null, error: null }));
+    const fetcher = vi.fn().mockResolvedValue(new Response("limited", { status: 429, headers: { "Retry-After": "90" } }));
+    vi.stubGlobal("fetch", fetcher);
+    expect(await lookupNominatim(query, request)).toMatchObject({ status: "rate_limited", retryAfterSeconds: 90 });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
   it("rejects an unknown country before any upstream or cache work", async () => {
     expect(await lookupNominatim({ locality: "Mulanje", country: "not-a-country" }, request)).toMatchObject({ status: "error" });
     expect(mocks.rpc).not.toHaveBeenCalled();

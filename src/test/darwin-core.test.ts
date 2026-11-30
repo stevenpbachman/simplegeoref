@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DARWIN_CORE_FIELDS, darwinCoreCsv, standardResultsText, toDarwinCore, type StandardResultInput } from "@/lib/darwin-core";
 import type { Result } from "@/lib/resolve";
+import { attributedResult } from "@/lib/osm";
 
 const chosen = { name: "Mulanje, Malawi", lat: -15.93, lng: 35.6, type: "place/town", recordId: "node/925789", recordUrl: "https://www.openstreetmap.org/node/925789", bbox: null, country: "Malawi", query: "Mulanje" };
 const result: Result = {
@@ -11,6 +12,13 @@ const result: Result = {
 const input: StandardResultInput = { result, verbatimLocality: "  Mulanje, Malawi  ", selectedCountry: "Malawi", point: result.point, radius: 2000, footprintWkt: result.wkt, georeferencedDate: "2026-11-30T13:47:00.000Z" };
 
 describe("Darwin Core result mapping", () => {
+  it("keeps the required ODbL provenance in exported and copied georeferences", () => {
+    const row = toDarwinCore(input);
+    expect(row.georeferenceSources).toContain("Source: OpenStreetMap (ODbL)");
+    expect(darwinCoreCsv(row)).toContain("Source: OpenStreetMap (ODbL)");
+    expect(standardResultsText(row)).toContain("Source: OpenStreetMap (ODbL)");
+    expect(attributedResult("-15.930000, 35.600000")).toBe("-15.930000, 35.600000\nSource: OpenStreetMap (ODbL)");
+  });
   it("exports coordinates, datum, uncertainty and country under Darwin Core terms", () => {
     expect(toDarwinCore(input)).toMatchObject({ decimalLatitude: "-15.930000", decimalLongitude: "35.600000", geodeticDatum: "WGS84", coordinateUncertaintyInMeters: "2000", country: "Malawi", countryCode: "MW" });
   });

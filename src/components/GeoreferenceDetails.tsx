@@ -5,6 +5,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DARWIN_CORE_FIELDS, darwinCoreCsv, standardResultsText, type DarwinCoreRow } from "@/lib/darwin-core";
 import { downloadCsv } from "@/lib/download";
 import type { Result } from "@/lib/resolve";
+import { OSM_ATTRIBUTION, OSM_COPYRIGHT_URL } from "@/lib/osm";
 
 export function GeoreferenceDetails({ result: res, country, standard }: { result: Result; country: string; standard: DarwinCoreRow }) {
   const copyStandard = () => void navigator.clipboard.writeText(standardResultsText(standard)).then(() => toast.success("Standard results copied")).catch(() => toast.error("Could not copy standard results"));
@@ -16,7 +17,7 @@ export function GeoreferenceDetails({ result: res, country, standard }: { result
     <TabsContent value="method" className="m-0 space-y-3 p-5">
       <dl className="space-y-2">
         <div><dt className="text-xs text-muted-foreground">Method</dt><dd>{res.usedAi ? <>AI-assisted: open model <span className="font-mono text-xs">{res.model}</span> via OpenRouter parsed the text and chose the reference place; coordinates come from the gazetteer, never the model.</> : "Gazetteer only: best text match from the gazetteer (no AI)."}</dd></div>
-        <div><dt className="text-xs text-muted-foreground">Gazetteer source</dt><dd><a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noreferrer" className="text-primary underline">Nominatim / OpenStreetMap</a> · <span className="text-xs text-muted-foreground">{res.licence}</span></dd></div>
+        <div><dt className="text-xs text-muted-foreground">Gazetteer source</dt><dd><a href="https://nominatim.openstreetmap.org/" target="_blank" rel="noreferrer" className="text-primary underline">Nominatim / OpenStreetMap</a> · <a href={OSM_COPYRIGHT_URL} target="_blank" rel="noreferrer" className="text-xs text-muted-foreground underline">{OSM_ATTRIBUTION}</a> · ODbL</dd></div>
         {country && <div><dt className="text-xs text-muted-foreground">Country constraint</dt><dd>{country}</dd></div>}
         <div><dt className="text-xs text-muted-foreground">Reference place</dt><dd>{res.chosen.recordUrl ? <a href={res.chosen.recordUrl} target="_blank" rel="noreferrer" className="text-primary underline">{res.chosen.name}</a> : res.chosen.name} <span className="text-xs text-muted-foreground">({res.chosen.type})</span><div className="font-mono text-xs text-muted-foreground">{res.chosen.lat.toFixed(5)}, {res.chosen.lng.toFixed(5)}</div></dd></div>
         <div><dt className="text-xs text-muted-foreground">Gazetteer searches</dt><dd><ul className="list-disc pl-4 text-xs">{res.queriesTried.map((t) => <li key={t}>{t}</li>)}</ul></dd></div>

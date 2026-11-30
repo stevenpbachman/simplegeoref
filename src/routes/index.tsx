@@ -11,6 +11,7 @@ import { circleWkt } from "@/lib/georef";
 import { countries, findCountry } from "@/lib/countries";
 import { toDarwinCore } from "@/lib/darwin-core";
 import { GeoreferenceDetails } from "@/components/GeoreferenceDetails";
+import { attributedResult, OSM_ATTRIBUTION, OSM_COPYRIGHT_URL } from "@/lib/osm";
 
 const LocalityMap = lazy(() => import("@/components/LocalityMap"));
 
@@ -28,7 +29,7 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-function copy(text: string, what: string) { void navigator.clipboard.writeText(text).then(() => toast.success(`${what} copied`)); }
+function copy(text: string, what: string) { void navigator.clipboard.writeText(attributedResult(text)).then(() => toast.success(`${what} copied`)); }
 
 function Index() {
   const [q, setQ] = useState("");
@@ -50,7 +51,7 @@ function Index() {
   useEffect(() => setAi(loadOrSettings()), []);
 
   const run = async (text: string) => {
-    if (!text.trim()) return;
+    if (busy || !text.trim()) return;
     const country = findCountry(countryInput);
     if (countryInput.trim() && !country) { setErr("Choose a country from the suggestions, or leave Country blank."); return; }
     setBusy(true); setErr(null);
@@ -95,7 +96,7 @@ function Index() {
         <form onSubmit={(e) => { e.preventDefault(); void run(q); }} className="flex shrink-0 flex-wrap gap-2">
           <input aria-label="Country" list="country-options" value={countryInput} onChange={(e) => setCountryInput(e.target.value)} onBlur={() => { const c = findCountry(countryInput); if (c) setCountryInput(c.name); }} placeholder="Country (optional)" disabled={busy} className="min-w-0 basis-full rounded-md border border-input bg-card px-3 py-3 text-sm outline-hidden focus:ring-3 focus:ring-ring/40 sm:w-44 sm:basis-auto" />
           <datalist id="country-options">{countries.map((country) => <option key={country.code} value={country.name} />)}</datalist>
-          <input aria-label="Locality" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. 5 km N of Moshi, Kilimanjaro, Tanzania, 1800 m"
+          <input aria-label="Locality" value={q} maxLength={300} onChange={(e) => setQ(e.target.value)} placeholder="e.g. 5 km N of Moshi, Kilimanjaro, Tanzania, 1800 m"
              className="min-w-0 basis-full rounded-md border border-input bg-card px-4 py-3 text-base shadow-xs outline-hidden focus:ring-3 focus:ring-ring/40 sm:basis-0 sm:flex-1" />
            <fieldset aria-label="Elevation band (m)" className="flex min-w-0 items-center gap-2 rounded-md border border-input bg-card px-2 py-1 shadow-xs">
              <span className="text-xs font-medium text-muted-foreground">Elevation<br />(m)</span>
@@ -125,6 +126,7 @@ function Index() {
                     <div><dt className="text-xs text-muted-foreground">Longitude</dt><dd className="text-xl" data-testid="lng">{point.lng.toFixed(6)}</dd></div>
                   </dl>
                   <Button variant="outline" size="sm" className="mt-3 gap-1.5" onClick={() => copy(latlon, "Coordinates")}><Copy className="h-3.5 w-3.5" />Copy lat, lon</Button>
+                  {res && <p className="mt-2 text-xs text-muted-foreground"><a href={OSM_COPYRIGHT_URL} target="_blank" rel="noreferrer" className="underline">{OSM_ATTRIBUTION}</a></p>}
 
                   <div className="mt-5 border-t border-border pt-4">
                     <div className="flex items-center justify-between gap-2">

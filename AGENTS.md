@@ -39,10 +39,12 @@ use the editor.
 - Desktop results scroll independently beside a viewport-filling map so long explanations do not push the map off screen.
 - Browser searches use a CSRF-protected app-internal POST server function and shared server-only cache/throttle orchestration; never import OpenRouter server-side — keeps georeferencing user-triggered and model keys off servers.
 - Gazetteer system tables have service-role-only access; validate web queries before server-managed cache/log writes and never expose logs — visitors cannot modify application data.
-- Keep the web gazetteer service URL in private service settings and reserve outgoing slots under the shared database lease — allows service switching without code changes and enforces application-wide spacing.
-- Namespace caches by provider and exact web query; never reuse another provider's records — cached data cannot silently change its provenance.
+- Use the private web_search_url setting as the only runtime provider endpoint; reserve outgoing slots under the shared database lease and space from completion — allows service switching and prevents delayed calls bunching up.
+- Namespace caches by provider and normalized web query plus ISO country; never reuse another provider's records — cached data cannot silently change its provenance.
 - Missing gazetteer extents produce null uncertainty and no automatic WKT, not invented radii; offsets still move the point but cannot manufacture a complete uncertainty — preserves honest spatial precision.
 - Web IP limits use fixed minute buckets keyed by salted SHA-256 HMAC and are consumed only just before each uncached outgoing call; cache hits are exempt and stale buckets are cleaned on requests plus hourly cron — avoids charging repeat queries and retaining raw IPs.
 - Do not add public georeferencing routes or all-origin CORS to the web lookup — the retired external service must not bypass web-only usage safeguards.
 - Darwin Core preview, clipboard text and CSV share `src/lib/darwin-core.ts` using the successful search snapshot and current adjusted point/radius/footprint; absent values stay blank and matches stay unverified — displayed and exported records cannot drift or invent precision.
 - CSV exports are browser-generated UTF-8 files with quoted fields and delayed URL cleanup; keep details tabs in `GeoreferenceDetails` — downloads need no server changes and the map remains viewport-bound.
+- Resolve only one parsed reference query per explicit search and return busy/no-match without polling or fallbacks — every provider call stays tied to a user action.
+- Share OSM attribution and clipboard provenance helpers in src/lib/osm.ts — result/map attribution and all georeference exports stay consistent.

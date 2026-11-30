@@ -7,6 +7,7 @@ import { convertDistance, DEFAULT_DISTANCE_UNIT, pathDistance, type DistanceUnit
 import type { LatLng } from "@/lib/georef";
 import { decodeTerrarium, inBand } from "@/lib/elevation";
 import type { Candidate } from "@/lib/resolve";
+import { OSM_ATTRIBUTION_HTML } from "@/lib/osm";
 
 // Elevation band overlay from Georef Related: shades terrain inside [min, max] metres.
 function makeBandLayer(min: number, max: number) {
@@ -63,8 +64,10 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
     if (!el.current || map.current) return;
     const m = L.map(el.current, { worldCopyJump: true }).setView([10, 20], 2);
     map.current = m;
+    // Gazetteer provenance stays visible even on Satellite or Topographic.
+    m.attributionControl.addAttribution(OSM_ATTRIBUTION_HTML);
     const base = {
-      Street: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors" }),
+      Street: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: OSM_ATTRIBUTION_HTML }),
       Satellite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri, Maxar, Earthstar Geographics" }),
       Topographic: L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { attribution: "© OpenTopoMap (CC-BY-SA)" }),
     };

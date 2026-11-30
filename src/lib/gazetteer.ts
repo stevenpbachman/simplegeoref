@@ -2,8 +2,8 @@ import { z } from "zod";
 import type { Country } from "./countries";
 import { bboxExtent, type Geo } from "./georef";
 import { lookupGazetteer } from "./gazetteer.functions";
+import { OSM_SOURCE } from "./osm";
 
-export const NOMINATIM_URL = "https://nominatim.openstreetmap.org/search";
 export const NOMINATIM_LICENCE = "© OpenStreetMap contributors, ODbL; Nominatim";
 export type Candidate = { name: string; lat: number; lng: number; type: string; recordUrl: string | null; bbox: [number, number, number, number] | null; geojson?: Geo; query: string; country?: string; recordId?: string };
 const rowSchema = z.object({
@@ -38,7 +38,7 @@ export async function searchNominatim(q: string, country: Country | null, search
   if (url.protocol !== "https:" || url.username || url.password) throw new GazetteerError("Invalid Nominatim service configuration.");
   for (const [key, value] of Object.entries({ q, format: "jsonv2", limit: "5", polygon_geojson: "1", polygon_threshold: "0.001", addressdetails: "1" })) url.searchParams.set(key, value);
   if (country) url.searchParams.set("countrycodes", country.code);
-  const res = await fetch(url, { headers: { "Accept-Language": "en", "User-Agent": "SimpleGeoRef/1.0 (+https://simplegeoref.lovable.app)", "Referer": "https://simplegeoref.lovable.app/" }, signal: AbortSignal.timeout(8000) });
+  const res = await fetch(url, { headers: { "Accept-Language": "en", "User-Agent": "SimpleGeoRef/1.0 (s.bachman@kew.org)", "Referer": "https://simplegeoref.lovable.app/" }, redirect: "manual", signal: AbortSignal.timeout(8000) });
   if (!res.ok) {
     const raw = res.headers.get("retry-after");
     const retry = raw && /^\d+$/.test(raw) ? Number(raw) : raw ? Math.ceil((Date.parse(raw) - Date.now()) / 1000) : 60;
@@ -48,7 +48,7 @@ export async function searchNominatim(q: string, country: Country | null, search
 }
 
 export function candidateSources(c: Candidate): string {
-  return `Nominatim / OpenStreetMap; record ${c.recordId ?? "unavailable"}; ${c.recordUrl ?? "https://www.openstreetmap.org/"}; ${NOMINATIM_LICENCE}`;
+  return `Nominatim / OpenStreetMap; record ${c.recordId ?? "unavailable"}; ${c.recordUrl ?? "https://www.openstreetmap.org/"}; ${NOMINATIM_LICENCE}; ${OSM_SOURCE}`;
 }
 
 /** User-triggered web lookups share a cache and a global upstream throttle. */
@@ -58,7 +58,3 @@ export async function searchGazetteer(q: string, country: Country | null): Promi
   throw new GazetteerError(data.message ?? (data.status === "rate_limited" ? `Gazetteer is busy. Retry in ${data.retryAfterSeconds ?? 60} seconds.` : "Nominatim search failed."), data.retryAfterSeconds ?? null);
 }
 
-export function fallbackQueries(text: string): string[] {
-  const parts = text.split(",").map((p) => p.trim()).filter(Boolean);
-  return parts.slice(1).map((_, i) => parts.slice(i + 1).join(", "));
-}

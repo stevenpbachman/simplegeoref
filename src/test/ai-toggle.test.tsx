@@ -23,6 +23,17 @@ function renderPage() {
 }
 
 describe("AI search toggle", () => {
+  it("does not search on page load or while typing; Find performs one search", async () => {
+    renderPage();
+    expect(resolveLocality).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Locality" }), { target: { value: "Mulanje" } });
+    fireEvent.change(screen.getByRole("combobox", { name: "Country" }), { target: { value: "Malawi" } });
+    expect(resolveLocality).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Find" }));
+    await waitFor(() => expect(resolveLocality).toHaveBeenCalledTimes(1));
+    await screen.findByRole("alert");
+    expect(resolveLocality).toHaveBeenCalledTimes(1);
+  });
   it("is disabled and off without an OpenRouter key", () => {
     renderPage();
     expect(screen.getByRole("switch", { name: "Use AI" })).toBeDisabled();

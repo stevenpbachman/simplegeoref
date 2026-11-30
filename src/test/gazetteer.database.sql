@@ -16,7 +16,9 @@ BEGIN
  UPDATE public.georef_service SET next_allowed=clock_timestamp()+interval '90 seconds' WHERE id=true RETURNING next_allowed INTO next_at;
  slot_wait := public.georef_upstream_slot(token);
  IF slot_wait < 80000 OR (SELECT next_allowed FROM public.georef_service WHERE id=true) IS DISTINCT FROM next_at THEN RAISE EXCEPTION 'Upstream cooldown not preserved'; END IF;
+ UPDATE public.georef_service SET next_allowed=clock_timestamp() WHERE id=true;
  PERFORM public.georef_release(token,locality,'mw','{"status":"no_match","candidates":[]}'::jsonb);
+ IF (SELECT next_allowed FROM public.georef_service WHERE id=true) < clock_timestamp()+interval '1 second' THEN RAISE EXCEPTION 'Completion spacing below one second'; END IF;
  result := public.web_gazetteer_acquire(locality,'mw',other_token);
  IF result->>'state' <> 'cached' OR result->'response'->>'status' <> 'no_match' THEN RAISE EXCEPTION 'Repeat-query cache failed'; END IF;
 END $$;

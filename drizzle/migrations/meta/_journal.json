@@ -43,6 +43,13 @@
       "when": 1796047516790,
       "tag": "0005_web_only_nominatim_cache_lease",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796048682321,
+      "tag": "0006_nominatim_completion_spacing",
+      "breakpoints": true
     }
   ]
 }

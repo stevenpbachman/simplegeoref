@@ -19,7 +19,7 @@ export async function hashIp(ip: string, salt: string): Promise<string> {
   return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-// Exact queries only. The browser owns AI interpretation and fallback selection;
+// One lookup per explicit search. The browser owns AI interpretation;
 // the server only caches and throttles gazetteer calls, never models or AI keys.
 export async function lookupNominatim(query: WebQuery, request: Request): Promise<WebLookup> {
   const country = findCountry(query.country);
@@ -32,35 +32,40 @@ export async function lookupNominatim(query: WebQuery, request: Request): Promis
     const ipHash = await hashIp(request.headers.get("cf-connecting-ip") ?? "unknown", salt);
     const key = { locality: `nominatim:web:v1:${query.locality.trim().toLowerCase()}`, country: country?.code ?? "" };
     const token = crypto.randomUUID();
-    const started = Date.now();
     let acquired = false;
     let retry = 0;
     let cacheBody: Json | undefined;
     try {
-      while (true) {
-        const { data, error } = await db.rpc("web_gazetteer_acquire", { p_locality: key.locality, p_country: key.country, p_token: token });
-        if (error) throw error;
-        const lease = leaseSchema.parse(data);
-        if (lease.state === "cached") { result = { ...lease.response, candidates: lease.response.candidates.map((c) => ({ ...c, query: query.locality })) }; break; }
-        if (lease.state === "unconfigured") { result = { status: "error", candidates: [], message: "The Nominatim service is currently disabled." }; break; }
-        if (lease.state === "busy") {
-          if (Date.now() - started > 15000) { result = { status: "rate_limited", candidates: [], retryAfterSeconds: 2 }; break; }
-          await pause(500); continue;
-        }
+      const { data, error } = await db.rpc("web_gazetteer_acquire", { p_locality: key.locality, p_country: key.country, p_token: token });
+      if (error) throw error;
+      const lease = leaseSchema.parse(data);
+      if (lease.state === "cached") {
+        result = { ...lease.response, candidates: lease.response.candidates.map((c) => ({ ...c, query: query.locality })) };
+      } else if (lease.state === "unconfigured") {
+        result = { status: "error", candidates: [], message: "The Nominatim service is currently disabled." };
+      } else if (lease.state === "busy") {
+        // No polling or automatic retries: the visitor must click Find again.
+        result = { status: "rate_limited", candidates: [], retryAfterSeconds: lease.retryAfterSeconds };
+      } else {
         acquired = true;
         const slot = await db.rpc("georef_upstream_slot", { p_token: token });
         if (slot.error) throw slot.error;
         const waitMs = slot.data ?? 0;
-        if (waitMs > 15000) { result = { status: "rate_limited", candidates: [], retryAfterSeconds: Math.ceil(waitMs / 1000) }; break; }
-        if (waitMs > 0) await pause(waitMs);
-        const allowance = await db.rpc("georef_take_limit", { p_ip_hash: ipHash });
-        if (allowance.error) throw allowance.error;
-        const limit = z.object({ allowed: z.boolean(), retryAfterSeconds: z.number() }).parse(allowance.data);
-        if (!limit.allowed) { result = { status: "rate_limited", candidates: [], retryAfterSeconds: limit.retryAfterSeconds }; break; }
-        const candidates = await searchNominatim(query.locality, country, lease.searchUrl);
-        result = { status: candidates.length ? "ok" : "no_match", candidates };
-        cacheBody = JSON.parse(JSON.stringify(result)) as Json;
-        break;
+        if (waitMs > 15000) {
+          result = { status: "rate_limited", candidates: [], retryAfterSeconds: Math.ceil(waitMs / 1000) };
+        } else {
+          if (waitMs > 0) await pause(waitMs);
+          const allowance = await db.rpc("georef_take_limit", { p_ip_hash: ipHash });
+          if (allowance.error) throw allowance.error;
+          const limit = z.object({ allowed: z.boolean(), retryAfterSeconds: z.number() }).parse(allowance.data);
+          if (!limit.allowed) {
+            result = { status: "rate_limited", candidates: [], retryAfterSeconds: limit.retryAfterSeconds };
+          } else {
+            const candidates = await searchNominatim(query.locality, country, lease.searchUrl);
+            result = { status: candidates.length ? "ok" : "no_match", candidates };
+            cacheBody = JSON.parse(JSON.stringify(result)) as Json;
+          }
+        }
       }
     } catch (error) {
       if (error instanceof GazetteerError && error.retryAfterSeconds) {

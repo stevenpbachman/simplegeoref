@@ -1,6 +1,5 @@
 # Tasks
-- [x] Remove the public API, OpenRefine help page, and API navigation.
-- [x] Restore Nominatim for user-triggered web searches, source links, and Darwin Core exports.
-- [x] Keep country constraints, browser-only AI, honest uncertainty, and CSV/copy controls.
-- [x] Preserve shared caching and global outgoing throttling with a privately configurable service URL.
-- [x] Verify real web lookup, repeat-cache hit, retired endpoints, exports, and database spacing.
+- [x] Restrict each Find action to one backend gazetteer lookup without automatic retries.
+- [x] Enforce shared one-per-second Nominatim spacing, normalized caching and exact identification.
+- [x] Add linked OSM attribution to results/map and source attribution to copy/CSV.
+- [x] Verify search triggers, live lookup/cache, exports and global spacing.
