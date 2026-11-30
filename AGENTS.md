@@ -28,3 +28,9 @@ use the editor.
   own key and store it in Secrets.
 - **Secrets.** Lovable manages them. Do not put secret values in the repo.
 <!-- LOVABLE:END -->
+
+## Project rules
+- OpenRouter is called from the browser with the user's own key kept in localStorage (`src/lib/openrouter.ts`); no server or Cloud — keeps keys off our servers, mirrors the Redlist Review app.
+- Models only parse the locality and pick among gazetteer candidates; coordinates always come from Nominatim plus `src/lib/georef.ts` maths — avoids hallucinated coordinates.
+- Uncertainty uses the point-radius method (place extent + distance precision + direction precision) in `src/lib/georef.ts`, tested in `src/test/georef.test.ts`.
+- Leaflet map (`src/components/LocalityMap.tsx`) is loaded with React.lazy behind ClientOnly — Leaflet touches window at import.

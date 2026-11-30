@@ -1,0 +1,114 @@
+import { useEffect, useRef } from "react";
+import L from "leaflet";
+import "leaflet/dist/leaflet.css";
+import { decodeTerrarium, inBand } from "@/lib/elevation";
+import type { Candidate } from "@/lib/resolve";
+
+// Elevation band overlay from Georef Related: shades terrain inside [min, max] metres.
+function makeBandLayer(min: number, max: number) {
+  const Band = L.GridLayer.extend({
+    createTile(coords: L.Coords, done: L.DoneCallback) {
+      const c = document.createElement("canvas"); c.width = c.height = 256;
+      const img = new Image(); img.crossOrigin = "anonymous";
+      img.onload = () => {
+        const ctx = c.getContext("2d")!; ctx.drawImage(img, 0, 0);
+        const d = ctx.getImageData(0, 0, 256, 256); const px = d.data;
+        for (let i = 0; i < px.length; i += 4) {
+          const ok = inBand(decodeTerrarium(px[i]!, px[i + 1]!, px[i + 2]!), min, max);
+          px[i] = 230; px[i + 1] = 120; px[i + 2] = 20; px[i + 3] = ok ? 120 : 0;
+        }
+        ctx.putImageData(d, 0, 0); done(undefined, c);
+      };
+      img.onerror = () => done(undefined, c);
+      img.src = `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${coords.z}/${coords.x}/${coords.y}.png`;
+      return c;
+    },
+  });
+  return new (Band as unknown as new (o: L.GridLayerOptions) => L.GridLayer)({ maxNativeZoom: 15, zIndex: 300, attribution: "Elevation: AWS Terrain Tiles" });
+}
+
+function wktToLatLngs(wkt: string): L.LatLngExpression[][][] | null {
+  const t = wkt.trim().toUpperCase();
+  if (!/^(MULTI)?POLYGON/.test(t)) return null;
+  const polys = t.replace(/^(MULTI)?POLYGON\s*/, "").split(/\)\s*\)\s*,\s*\(\s*\(/);
+  const out = polys.map((p) => p.replace(/[()]/g, "|").split("|").map((r) => r.trim()).filter((r) => r && r !== ",")
+    .map((r) => r.split(",").map((pt) => { const [x, y] = pt.trim().split(/\s+/).map(Number); return [y, x] as L.LatLngExpression; })
+      .filter((ll) => (ll as number[]).every(isFinite))).filter((r) => r.length > 2));
+  return out.some((p) => p.length) ? out : null;
+}
+
+const INK = "#7a2e1f";
+
+export default function LocalityMap({ point, radius, area, candidates, band, onMove, onRadius, fitKey }: {
+  point: { lat: number; lng: number } | null; radius: number | null; area: string | null; candidates: Candidate[];
+  band: { on: boolean; min: number; max: number }; fitKey: string;
+  onMove: (lat: number, lng: number) => void; onRadius: (m: number) => void;
+}) {
+  const el = useRef<HTMLDivElement>(null);
+  const map = useRef<L.Map | null>(null);
+  const layer = useRef<L.LayerGroup | null>(null);
+  const bandLayer = useRef<L.GridLayer | null>(null);
+  const cb = useRef({ onMove, onRadius }); cb.current = { onMove, onRadius };
+
+  useEffect(() => {
+    if (!el.current || map.current) return;
+    const m = L.map(el.current, { worldCopyJump: true }).setView([10, 20], 2);
+    map.current = m;
+    const base = {
+      Street: L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", { attribution: "© OpenStreetMap contributors" }),
+      Satellite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { attribution: "Esri, Maxar, Earthstar Geographics" }),
+      Topographic: L.tileLayer("https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png", { attribution: "© OpenTopoMap (CC-BY-SA)" }),
+    };
+    base.Topographic.addTo(m);
+    L.control.layers(base, undefined, { position: "topright" }).addTo(m);
+    L.control.scale({ metric: true, imperial: false }).addTo(m);
+    layer.current = L.layerGroup().addTo(m);
+    m.on("click", (e: L.LeafletMouseEvent) => cb.current.onMove(e.latlng.lat, e.latlng.lng));
+    const ro = new ResizeObserver(() => m.invalidateSize());
+    ro.observe(el.current);
+    return () => { ro.disconnect(); m.remove(); map.current = null; };
+  }, []);
+
+  useEffect(() => {
+    bandLayer.current?.remove(); bandLayer.current = null;
+    if (!band.on || !map.current || !isFinite(band.min) || !isFinite(band.max)) return;
+    const t = setTimeout(() => { bandLayer.current = makeBandLayer(band.min, band.max).addTo(map.current!); }, 400);
+    return () => clearTimeout(t);
+  }, [band.on, band.min, band.max]);
+
+  useEffect(() => {
+    const g = layer.current; if (!g) return;
+    g.clearLayers();
+    candidates.forEach((c) => L.circleMarker([c.lat, c.lng], { radius: 5, color: "#2f5d50", weight: 2, fillOpacity: 0.4 }).bindTooltip(c.name).addTo(g));
+    const poly = area ? wktToLatLngs(area) : null;
+    if (poly) L.polygon(poly, { color: "#2f5d50", weight: 2, dashArray: "5 4", fillOpacity: 0.06, interactive: false }).addTo(g);
+    if (!point) return;
+    const ll = L.latLng(point.lat, point.lng);
+    const circ = radius ? L.circle(ll, { radius, color: INK, weight: 2, fillOpacity: 0.12, interactive: false }).addTo(g) : null;
+    L.marker(ll, { draggable: true, title: "Georeferenced point (drag to move)", icon: L.divIcon({ className: "", iconSize: [18, 18], iconAnchor: [9, 9],
+      html: `<div style="width:18px;height:18px;border-radius:50%;background:${INK};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)"></div>` }) })
+      .on("dragend", (e) => { const p = (e.target as L.Marker).getLatLng(); cb.current.onMove(p.lat, p.lng); }).addTo(g);
+    if (circ && radius) {
+      const hLng = point.lng + radius / (111320 * Math.max(0.01, Math.cos((point.lat * Math.PI) / 180)));
+      const lbl = (r: number) => `Uncertainty ${Math.round(r).toLocaleString()} m (drag to resize)`;
+      L.marker([point.lat, hLng], { draggable: true, icon: L.divIcon({ className: "", iconSize: [14, 14], iconAnchor: [7, 7],
+        html: `<div style="width:14px;height:14px;border-radius:3px;background:#fff;border:2px solid ${INK};box-shadow:0 1px 3px rgba(0,0,0,.5);cursor:ew-resize"></div>` }) })
+        .bindTooltip(lbl(radius))
+        .on("drag", (e) => { const r = ll.distanceTo((e.target as L.Marker).getLatLng()); circ.setRadius(r); (e.target as L.Marker).setTooltipContent(lbl(r)); })
+        .on("dragend", (e) => cb.current.onRadius(Math.max(1, Math.round(ll.distanceTo((e.target as L.Marker).getLatLng())))))
+        .addTo(g);
+    }
+  }, [point, radius, area, candidates]);
+
+  // Zoom to each new result.
+  const fitted = useRef("");
+  useEffect(() => {
+    if (!map.current || !point || fitKey === fitted.current) return;
+    fitted.current = fitKey;
+    const b = L.latLng(point.lat, point.lng).toBounds(Math.max((radius ?? 1000) * 2.4, 2000));
+    const poly = area ? wktToLatLngs(area) : null;
+    map.current.fitBounds(poly ? L.polygon(poly).getBounds().extend(b) : b, { maxZoom: 14 });
+  }, [fitKey, point, radius, area]);
+
+  return <div ref={el} className="h-full w-full" aria-label="Map" />;
+}
