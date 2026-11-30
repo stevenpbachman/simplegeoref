@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { occurrenceElevation, occurrenceInitial, withOriginalRemarks, searchOccurrences, searchSpecies, batchCsv, type Occurrence, type Review } from "@/lib/batch";
+import { occurrenceElevation, occurrenceInitial, occurrenceYear, hasCoordinates, originalReview, reviewFlag, withOriginalRemarks, searchOccurrences, searchSpecies, batchCsv, type Occurrence, type Review } from "@/lib/batch";
 import { toDarwinCore } from "@/lib/darwin-core";
 import type { Result } from "@/lib/resolve";
 
@@ -10,7 +10,7 @@ const standard = toDarwinCore({ result, verbatimLocality: "Mulanje", selectedCou
 afterEach(() => vi.unstubAllGlobals());
 describe("GBIF batch rules", () => {
   it("prefills the original locality, country and elevation", () => {
-    expect(occurrenceInitial(original)).toEqual({ locality: "Mulanje", country: "Malawi", elevation: { min: 1500, max: 1800 }, autoFind: true });
+    expect(occurrenceInitial(original)).toMatchObject({ locality: "Mulanje", country: "Malawi", elevation: { min: 1500, max: 1800 }, autoFind: false, review: { point: { lat: -15.9, lng: 35.6 }, radius: 400 } });
   });
   it("does not invent missing elevation and preserves zero elevations", () => {
     expect(occurrenceElevation({ key: 1 })).toBeNull();
@@ -50,5 +50,45 @@ describe("GBIF batch rules", () => {
     expect(fetcher.mock.calls[0]?.[0]).toBe("https://api.gbif.org/v1/occurrence/search?taxonKey=2891772&offset=50&limit=50&country=MW");
     await searchSpecies(" Impatiens walleriana ");
     expect(fetcher.mock.calls[1]?.[0]).toContain("q=Impatiens+walleriana&rank=SPECIES");
+  });
+  it("flags newly georeferenced specimens as first_georef", () => {
+    expect(reviewFlag({ key: 1 }, standard)).toBe("first_georef");
+    expect(occurrenceInitial({ key: 1, locality: "Mulanje" }).autoFind).toBe(true);
+  });
+  it("flags unchanged existing coordinates as validated without inventing metadata or footprint", () => {
+    const review = originalReview(original);
+    if (!review) throw new Error("Missing original review");
+    expect(reviewFlag(original, review.standard)).toBe("validated");
+    expect(review.standard.footprintWKT).toBe("");
+    expect(review.standard.geodeticDatum).toBe("");
+    expect(review.standard.georeferenceSources).toBe("");
+  });
+  it("flags edits to coordinates, uncertainty, elevation, locality and selected footprint as georef_edited", () => {
+    const review = originalReview(original);
+    if (!review) throw new Error("Missing original review");
+    for (const change of [{ decimalLatitude: "-15.93" }, { coordinateUncertaintyInMeters: "250" }, { minimumElevationInMeters: "1600" }, { verbatimLocality: "Mulanje summit" }, { footprintWKT: "POLYGON ((35 -16,36 -16,36 -15,35 -16))" }]) {
+      expect(reviewFlag(original, { ...review.standard, ...change })).toBe("georef_edited");
+    }
+  });
+  it("flags can_be_improved even when coordinates were edited", () => {
+    expect(reviewFlag(original, standard, true)).toBe("can_be_improved");
+  });
+  it("preserves an original footprint and missing uncertainty for validation", () => {
+    const wkt = "POLYGON ((35 -16,36 -16,36 -15,35 -16))";
+    const review = originalReview({ key: 1, decimalLatitude: 0, decimalLongitude: 0, footprintWKT: wkt, footprintSRS: "EPSG:4326" });
+    expect(review?.radius).toBeNull();
+    expect(review?.mode).toBe("area");
+    expect(review?.standard.footprintWKT).toBe(wkt);
+    expect(review?.result.areaWkt).toBe(wkt);
+    expect(hasCoordinates({ key: 1, decimalLatitude: 0, decimalLongitude: 0 })).toBe(true);
+    expect(hasCoordinates({ key: 1, decimalLatitude: 91, decimalLongitude: 0 })).toBe(false);
+    expect(hasCoordinates({ key: 1, decimalLatitude: 1 })).toBe(false);
+  });
+  it("exports collector, collector number, collection year, selected WKT and review flag", () => {
+    const wkt = "POLYGON ((35 -16,36 -16,36 -15,35 -16))";
+    const csv = batchCsv([{ occurrence: { key: 1, recordedBy: "S. Bachman", recordNumber: "SB-42", year: 1998 }, review: { result, standard: { ...standard, footprintWKT: wkt }, point: result.point, radius: 2000, mode: "area", band: { on: false, min: 0, max: 0 }, flag: "validated" } }]);
+    expect(csv).toContain('"S. Bachman","SB-42","1998","validated"');
+    expect(csv).toContain(wkt);
+    expect(occurrenceYear({ key: 1, eventDate: "2001-06-12" })).toBe("2001");
   });
 });

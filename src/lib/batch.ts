@@ -6,16 +6,21 @@ import type { LatLng } from "./georef";
 export type Occurrence = {
   key: number; scientificName?: string; catalogNumber?: string; country?: string; countryCode?: string;
   locality?: string; verbatimLocality?: string; stateProvince?: string; county?: string; municipality?: string;
-  institutionCode?: string; collectionCode?: string; recordedBy?: string; eventDate?: string; basisOfRecord?: string;
+  institutionCode?: string; collectionCode?: string; recordedBy?: string; recordNumber?: string; year?: number; eventDate?: string; basisOfRecord?: string;
   minimumElevationInMeters?: number | string; maximumElevationInMeters?: number | string; elevation?: number;
   verbatimElevation?: string; decimalLatitude?: number; decimalLongitude?: number;
   coordinateUncertaintyInMeters?: number; geodeticDatum?: string; footprintWKT?: string; footprintSRS?: string;
   georeferenceRemarks?: string; georeferenceSources?: string; georeferenceProtocol?: string; georeferencedDate?: string;
   georeferenceVerificationStatus?: string; datasetName?: string; occurrenceID?: string;
+  georeferencedBy?: string; georeferenceDocumentedBy?: string; coordinatePrecision?: number | string;
+  pointRadiusSpatialFit?: number | string; footprintSpatialFit?: number | string; verbatimCoordinates?: string;
+  verbatimLatitude?: string; verbatimLongitude?: string; verbatimCoordinateSystem?: string; verbatimSRS?: string;
 };
+export type ReviewFlag = "first_georef" | "validated" | "georef_edited" | "can_be_improved";
 export type Review = {
   result: Result; standard: DarwinCoreRow; point: LatLng; radius: number | null;
   mode: "radius" | "circle" | "area"; band: { on: boolean; min: number; max: number };
+  flag?: ReviewFlag;
 };
 export type ReviewInitial = {
   locality: string; country: string; elevation: { min: number; max: number } | null;
@@ -42,21 +47,55 @@ export function occurrenceElevation(row: Occurrence): { min: number; max: number
   return { min: Math.min(min ?? max ?? 0, max ?? min ?? 0), max: Math.max(min ?? max ?? 0, max ?? min ?? 0) };
 }
 export function occurrenceInitial(row: Occurrence, review?: Review): ReviewInitial {
+  const existing = review ?? originalReview(row);
   return {
     locality: review?.standard.verbatimLocality ?? occurrenceLocality(row),
     country: review?.standard.country ?? findCountry(row.countryCode ?? row.country ?? "")?.name ?? row.country ?? "",
-    elevation: occurrenceElevation(row), autoFind: !review,
-    ...(review ? { review } : {}),
+    elevation: occurrenceElevation(row), autoFind: !existing,
+    ...(existing ? { review: existing } : {}),
   };
 }
-const GEO_FIELDS = ["decimalLatitude", "decimalLongitude", "coordinateUncertaintyInMeters", "geodeticDatum", "minimumElevationInMeters", "maximumElevationInMeters", "footprintWKT", "footprintSRS", "georeferenceProtocol", "georeferenceSources", "georeferencedDate"] as const;
+export function hasCoordinates(row: Occurrence): boolean {
+  return typeof row.decimalLatitude === "number" && Number.isFinite(row.decimalLatitude) && Math.abs(row.decimalLatitude) <= 90
+    && typeof row.decimalLongitude === "number" && Number.isFinite(row.decimalLongitude) && Math.abs(row.decimalLongitude) <= 180;
+}
+export function occurrenceYear(row: Occurrence): string {
+  return row.year !== undefined ? String(row.year) : row.eventDate?.match(/^\d{4}/)?.[0] ?? "";
+}
+/** Existing coordinates are evidence from GBIF, never a fabricated gazetteer match. */
+export function originalReview(row: Occurrence): Review | undefined {
+  if (!hasCoordinates(row) || row.decimalLatitude === undefined || row.decimalLongitude === undefined) return undefined;
+  const point = { lat: row.decimalLatitude, lng: row.decimalLongitude };
+  const radius = typeof row.coordinateUncertaintyInMeters === "number" && Number.isFinite(row.coordinateUncertaintyInMeters) && row.coordinateUncertaintyInMeters >= 0 ? row.coordinateUncertaintyInMeters : null;
+  const country = findCountry(row.countryCode ?? row.country ?? "")?.name ?? row.country ?? "";
+  const standard = Object.fromEntries(DARWIN_CORE_FIELDS.map((field) => [field, row[field] === undefined ? "" : String(row[field])])) as DarwinCoreRow;
+  standard.verbatimLocality = occurrenceLocality(row);
+  standard.locality = row.locality ?? standard.verbatimLocality;
+  standard.country = country;
+  standard.countryCode = findCountry(country)?.code.toUpperCase() ?? row.countryCode ?? "";
+  const chosen = { name: occurrenceLocality(row) || `GBIF occurrence ${row.key}`, country, lat: point.lat, lng: point.lng, type: "gbif/occurrence", query: "", recordId: String(row.key), recordUrl: `https://www.gbif.org/occurrence/${row.key}`, bbox: null };
+  const elevation = occurrenceElevation(row);
+  const result: Result = { point, radius, wkt: row.footprintWKT ?? "", areaWkt: row.footprintWKT || null, chosen, candidates: [], parsed: { queries: [], offset: null, elevation, is_area: !!row.footprintWKT }, reasoning: "Original specimen coordinates supplied by GBIF; no gazetteer lookup performed.", usedAi: false, model: null, queriesTried: [], evidence: [], licence: "Original GBIF record" };
+  return { standard, result, point, radius, mode: row.footprintWKT ? "area" : "radius", band: { on: !!elevation, min: elevation?.min ?? 500, max: elevation?.max ?? 1500 } };
+}
+const GEO_FIELDS = DARWIN_CORE_FIELDS.filter((field) => !["verbatimLocality", "locality", "country", "countryCode", "georeferenceRemarks", "georeferenceVerificationStatus"].includes(field));
+function sameValue(before: string, after: string): boolean {
+  return before === after || (before !== "" && after !== "" && finite(before) !== null && finite(before) === finite(after));
+}
+export function reviewFlag(row: Occurrence, standard: DarwinCoreRow, canBeImproved = false): ReviewFlag {
+  if (canBeImproved) return "can_be_improved";
+  const baseline = originalReview(row);
+  if (!baseline) return "first_georef";
+  const fields = [...GEO_FIELDS, "verbatimLocality", "locality", "country", "countryCode"] as const;
+  return fields.some((field) => !sameValue(baseline.standard[field], standard[field])) ? "georef_edited" : "validated";
+}
 /** Compare with the untouched GBIF snapshot, not the last local edit. */
 export function withOriginalRemarks(row: Occurrence, standard: DarwinCoreRow): DarwinCoreRow {
   const changes: string[] = [];
   for (const field of GEO_FIELDS) {
     const before = row[field] === undefined || row[field] === null ? "" : String(row[field]);
     const after = standard[field];
-    if (before === after || (before !== "" && after !== "" && finite(before) !== null && finite(before) === finite(after))) continue;
+    if (sameValue(before, after)) continue;
     if (field === "footprintWKT") {
       changes.push(!before ? "New footprintWKT: polygon footprint added." : !after ? "Cleared original footprintWKT." : "Changed footprintWKT: original polygon footprint replaced.");
       continue;
@@ -94,6 +133,6 @@ export function searchOccurrences(key: number, offset: number, country: string):
   return gbifJson(`/occurrence/search?${params}`);
 }
 export function batchCsv(rows: { occurrence: Occurrence; review: Review }[]): string {
-  const fields = ["gbifID", "occurrenceID", "scientificName", "catalogNumber", ...DARWIN_CORE_FIELDS];
-  return [fields.map(csvCell).join(","), ...rows.map(({ occurrence, review }) => [String(occurrence.key), occurrence.occurrenceID ?? "", occurrence.scientificName ?? "", occurrence.catalogNumber ?? "", ...DARWIN_CORE_FIELDS.map((key) => review.standard[key])].map(csvCell).join(","))].join("\r\n") + "\r\n";
+  const fields = ["gbifID", "occurrenceID", "scientificName", "catalogNumber", "recordedBy", "recordNumber", "year", "reviewFlag", ...DARWIN_CORE_FIELDS];
+  return [fields.map(csvCell).join(","), ...rows.map(({ occurrence, review }) => [String(occurrence.key), occurrence.occurrenceID ?? "", occurrence.scientificName ?? "", occurrence.catalogNumber ?? "", occurrence.recordedBy ?? "", occurrence.recordNumber ?? "", occurrenceYear(occurrence), review.flag ?? "", ...DARWIN_CORE_FIELDS.map((key) => review.standard[key] ?? "")].map(csvCell).join(","))].join("\r\n") + "\r\n";
 }

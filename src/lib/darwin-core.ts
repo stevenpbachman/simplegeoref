@@ -9,6 +9,9 @@ export const DARWIN_CORE_FIELDS = [
   "geodeticDatum", "coordinateUncertaintyInMeters", "minimumElevationInMeters", "maximumElevationInMeters",
   "footprintWKT", "footprintSRS", "georeferencedDate", "georeferenceProtocol", "georeferenceSources",
   "georeferenceVerificationStatus", "georeferenceRemarks",
+  "georeferencedBy", "georeferenceDocumentedBy", "coordinatePrecision", "pointRadiusSpatialFit",
+  "footprintSpatialFit", "verbatimCoordinates", "verbatimLatitude", "verbatimLongitude",
+  "verbatimCoordinateSystem", "verbatimSRS",
 ] as const;
 export type DarwinCoreField = typeof DARWIN_CORE_FIELDS[number];
 export type DarwinCoreRow = Record<DarwinCoreField, string>;
@@ -44,6 +47,9 @@ export function toDarwinCore(input: StandardResultInput): DarwinCoreRow {
     footprintWKT: footprintWkt, footprintSRS: footprintWkt ? "EPSG:4326" : "",
     georeferencedDate: input.georeferencedDate, georeferenceProtocol: protocol + (result.parsed.offset ? "; offset projection" : "") + (radius === null ? "" : "; point-radius method"),
     georeferenceSources: candidateSources(result.chosen), georeferenceVerificationStatus: "unverified", georeferenceRemarks: remarks,
+    georeferencedBy: "", georeferenceDocumentedBy: "", coordinatePrecision: "", pointRadiusSpatialFit: "",
+    footprintSpatialFit: "", verbatimCoordinates: "", verbatimLatitude: "", verbatimLongitude: "",
+    verbatimCoordinateSystem: "", verbatimSRS: "",
   };
 }
 

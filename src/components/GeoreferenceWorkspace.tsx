@@ -11,7 +11,7 @@ import { circleWkt } from "@/lib/georef";
 import { countries, findCountry } from "@/lib/countries";
 import { toDarwinCore } from "@/lib/darwin-core";
 import { GeoreferenceDetails } from "@/components/GeoreferenceDetails";
-import { withOriginalRemarks, type Occurrence, type Review, type ReviewInitial } from "@/lib/batch";
+import { hasCoordinates, reviewFlag, withOriginalRemarks, type Occurrence, type Review, type ReviewInitial } from "@/lib/batch";
 import { attributedResult, OSM_ATTRIBUTION, OSM_COPYRIGHT_URL } from "@/lib/osm";
 
 const LocalityMap = lazy(() => import("@/components/LocalityMap"));
@@ -38,6 +38,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
   const useAi = aiEnabled && !!ai.key;
   const [fitKey, setFitKey] = useState(initial?.review ? "saved-review" : "");
   const [settingsReady, setSettingsReady] = useState(false);
+  const [canBeImproved, setCanBeImproved] = useState(initial?.review?.flag === "can_be_improved");
   const autoStarted = useRef(false);
   const requestActive = useRef(false);
   useEffect(() => { setAi(loadOrSettings()); setSettingsReady(true); }, []);
@@ -66,9 +67,27 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
     void run(initial.locality);
   }, [settingsReady]);
 
-  const wkt = point && (radius !== null || (mode === "area" && res?.areaWkt)) ? (mode === "area" && res?.areaWkt ? res.areaWkt : circleWkt(point, radius ?? 0)) : "";
+  const baseline = initial?.review;
+  const originalCoordinates = res?.chosen.type === "gbif/occurrence" && baseline;
+  const pointChanged = !!(point && baseline && (point.lat !== baseline.point.lat || point.lng !== baseline.point.lng));
+  const radiusChanged = !!baseline && radius !== baseline.radius;
+  const bandChanged = !!baseline && (band.on !== baseline.band.on || (band.on && (band.min !== baseline.band.min || band.max !== baseline.band.max)));
+  const wkt = originalCoordinates && mode === baseline.mode && !pointChanged && !radiusChanged ? baseline.standard.footprintWKT : point && (radius !== null || (mode === "area" && res?.areaWkt)) ? (mode === "area" && res?.areaWkt ? res.areaWkt : circleWkt(point, radius ?? 0)) : "";
   const latlon = point ? `${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}` : "";
-  const standard = res && point ? toDarwinCore({ result: { ...res, parsed: { ...res.parsed, elevation: band.on ? { min: band.min, max: band.max } : null } }, verbatimLocality: searchedLocality, selectedCountry: searchedCountry, point, radius, footprintWkt: wkt, georeferencedDate }) : null;
+  const standard = res && point ? originalCoordinates ? {
+    ...baseline.standard,
+    verbatimLocality: q, locality: q === baseline.standard.verbatimLocality ? baseline.standard.locality : q.trim(),
+    country: countryInput, countryCode: findCountry(countryInput)?.code.toUpperCase() ?? "",
+    decimalLatitude: pointChanged ? String(point.lat) : baseline.standard.decimalLatitude,
+    decimalLongitude: pointChanged ? String(point.lng) : baseline.standard.decimalLongitude,
+    coordinateUncertaintyInMeters: radiusChanged ? radius === null ? "" : String(radius) : baseline.standard.coordinateUncertaintyInMeters,
+    minimumElevationInMeters: bandChanged ? band.on ? String(Math.min(band.min, band.max)) : "" : baseline.standard.minimumElevationInMeters,
+    maximumElevationInMeters: bandChanged ? band.on ? String(Math.max(band.min, band.max)) : "" : baseline.standard.maximumElevationInMeters,
+    footprintWKT: wkt, footprintSRS: wkt === baseline.standard.footprintWKT ? baseline.standard.footprintSRS : wkt ? "EPSG:4326" : "",
+  } : toDarwinCore({ result: { ...res, parsed: { ...res.parsed, elevation: band.on ? { min: band.min, max: band.max } : null } }, verbatimLocality: searchedLocality, selectedCountry: searchedCountry, point, radius, footprintWkt: wkt, georeferencedDate }) : null;
+  const flag = original && standard ? reviewFlag(original, standard, canBeImproved) : null;
+  const reviewedStandard = standard && flag ? { ...standard, georeferenceVerificationStatus: flag === "validated" ? "validated" : "unverified" } : standard;
+  const validationMode = !!original && (hasCoordinates(original) || !!initial?.review);
 
   return (
     <div className="flex min-h-dvh flex-col bg-background md:h-dvh md:overflow-hidden">
@@ -93,8 +112,10 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
       </header>
 
       {onSave && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2"><Button variant="ghost" size="sm" onClick={onCancel}><ArrowLeft />Table</Button><span className="truncate text-sm font-medium">{recordLabel}</span></div>
-        <Button size="sm" disabled={busy || !standard || !res || !point} onClick={() => { if (standard && res && point) onSave({ standard, result: res, point, radius, mode, band }); }}><Save />Save & return</Button>
+        <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-0 sm:flex-1"><Button variant="ghost" size="sm" className="shrink-0" onClick={onCancel}><ArrowLeft />Table</Button><span className="truncate text-sm font-medium">{recordLabel}</span></div>
+        <span className="text-xs font-medium text-muted-foreground">{validationMode ? "Validate georeference" : "Find georeference"}{flag ? ` · ${flag}` : ""}</span>
+        <label className="flex items-center gap-2 text-sm"><Switch aria-label="Can be improved" checked={canBeImproved} onCheckedChange={setCanBeImproved} disabled={busy} />Can be improved</label>
+        <Button size="sm" disabled={busy || !reviewedStandard || !res || !point} onClick={() => { if (reviewedStandard && res && point && flag) onSave({ standard: { ...reviewedStandard, georeferenceRemarks: originalCoordinates ? `${original?.georeferenceRemarks ?? ""}${original?.georeferenceRemarks ? " " : ""}Review flag: ${flag}.` : `${reviewedStandard.georeferenceRemarks} Review flag: ${flag}.` }, result: res, point, radius, mode, band, flag }); }}><Save />Save & return</Button>
       </div>}
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3 md:min-h-0">
         <form onSubmit={(e) => { e.preventDefault(); void run(q); }} className="flex shrink-0 flex-wrap gap-2">
@@ -131,7 +152,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
                     <div><dt className="text-xs text-muted-foreground">Longitude</dt><dd className="text-xl" data-testid="lng">{point.lng.toFixed(6)}</dd></div>
                   </dl>
                   <Button variant="outline" size="sm" className="mt-3 gap-1.5" onClick={() => copy(latlon, "Coordinates")}><Copy className="h-3.5 w-3.5" />Copy lat, lon</Button>
-                  {res && <p className="mt-2 text-xs text-muted-foreground"><a href={OSM_COPYRIGHT_URL} target="_blank" rel="noreferrer" className="underline">{OSM_ATTRIBUTION}</a></p>}
+                  {res && !originalCoordinates && <p className="mt-2 text-xs text-muted-foreground"><a href={OSM_COPYRIGHT_URL} target="_blank" rel="noreferrer" className="underline">{OSM_ATTRIBUTION}</a></p>}
 
                   <div className="mt-5 border-t border-border pt-4">
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -142,7 +163,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
                         ))}
                       </div>
                     </div>
-                    {radius === null && <p className="mt-2 text-xs text-muted-foreground">Uncertainty unavailable: the gazetteer record has no place extent. WKT requires a radius.</p>}
+                    {radius === null && <p className="mt-2 text-xs text-muted-foreground">{originalCoordinates ? "Uncertainty not supplied in the original record." : "Uncertainty unavailable: the gazetteer record has no place extent."} WKT circle requires a radius.</p>}
                     {mode === "radius" ? (
                       <div className="mt-3 flex items-end gap-2">
                         <label className="font-mono"><span className="sr-only">Uncertainty radius (m)</span>
@@ -162,7 +183,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
               )}
             </div>
 
-            {res && standard && <GeoreferenceDetails result={res} country={searchedCountry} standard={original ? withOriginalRemarks(original, standard) : standard} />}
+            {res && reviewedStandard && <GeoreferenceDetails result={res} country={searchedCountry} standard={original ? withOriginalRemarks(original, reviewedStandard) : reviewedStandard} />}
 
           </section>
 
@@ -173,7 +194,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
             <ClientOnly fallback={<div className="h-full w-full bg-muted" />}>
               <Suspense fallback={<div className="h-full w-full bg-muted" />}>
                 <LocalityMap point={point} radius={radius} area={mode === "area" ? res?.areaWkt ?? null : null} candidates={res?.candidates ?? []} band={band} fitKey={fitKey}
-                  onMove={(lat, lng) => setPoint({ lat, lng })} onRadius={(m) => { setRadius(m); if (mode === "area") setMode("circle"); }} />
+                  onMove={(lat, lng) => { setPoint({ lat, lng }); if (mode === "area") setMode("circle"); }} onRadius={(m) => { setRadius(m); if (mode === "area") setMode("circle"); }} />
               </Suspense>
             </ClientOnly>
           </section>
