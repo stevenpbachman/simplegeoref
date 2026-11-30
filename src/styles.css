@@ -148,6 +148,17 @@
 }
 
 @layer base {
+  .elevation-input {
+    appearance: textfield;
+    -moz-appearance: textfield;
+  }
+
+  .elevation-input::-webkit-inner-spin-button,
+  .elevation-input::-webkit-outer-spin-button {
+    -webkit-appearance: none;
+    margin: 0;
+  }
+
   * {
     border-color: var(--color-border);
   }

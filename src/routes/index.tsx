@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useState } from "react";
 import { Copy, Loader2, MapPin, Search } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { Switch } from "@/components/ui/switch";
 import { AiSettings } from "@/components/AiSettings";
 import { loadOrSettings, saveOrSettings, FREE_ROUTER, type OrSettings } from "@/lib/openrouter";
 import { resolveLocality, type Result } from "@/lib/resolve";
@@ -38,6 +39,8 @@ function Index() {
   const [mode, setMode] = useState<"radius" | "circle" | "area">("radius");
   const [band, setBand] = useState({ on: false, min: 500, max: 1500 });
   const [ai, setAi] = useState<OrSettings>({ key: "", model: FREE_ROUTER });
+  const [aiEnabled, setAiEnabled] = useState(true);
+  const useAi = aiEnabled && !!ai.key;
   const [fitKey, setFitKey] = useState("");
   useEffect(() => setAi(loadOrSettings()), []);
 
@@ -45,7 +48,7 @@ function Index() {
     if (!text.trim()) return;
     setBusy(true); setErr(null);
     try {
-      const r = await resolveLocality(text.trim(), ai.key ? ai : null, band.on ? { min: band.min, max: band.max } : null);
+      const r = await resolveLocality(text.trim(), useAi ? ai : null, band.on ? { min: band.min, max: band.max } : null);
       setRes(r); setPoint(r.point); setRadius(r.radius); setFitKey(`${Date.now()}`);
       setMode(r.parsed.is_area && r.areaWkt && !r.parsed.offset ? "area" : "radius");
       if (r.parsed.elevation) setBand({ on: true, min: r.parsed.elevation.min - (r.parsed.elevation.min === r.parsed.elevation.max ? 100 : 0), max: r.parsed.elevation.max + (r.parsed.elevation.min === r.parsed.elevation.max ? 100 : 0) });
@@ -59,7 +62,7 @@ function Index() {
   return (
     <div className="min-h-screen bg-background">
       <header className="border-b border-border">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-4 px-6 py-4">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
           <div className="flex min-w-0 items-center gap-3">
             <MapPin className="h-6 w-6 shrink-0 text-primary" />
             <div className="min-w-0">
@@ -68,23 +71,30 @@ function Index() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-3">
-            <span className="hidden text-xs text-muted-foreground sm:inline">{ai.key ? `AI: ${ai.model}` : "AI off — gazetteer only"}</span>
+             <span className="hidden text-xs text-muted-foreground md:inline">{useAi ? `AI: ${ai.model}` : "AI off — gazetteer only"}</span>
+             <label className="flex items-center gap-2 text-sm font-medium" title={ai.key ? "Use AI for locality searches" : "Add an OpenRouter key in AI settings to enable AI"}>
+               <Switch aria-label="Use AI" checked={useAi} disabled={!ai.key || busy} onCheckedChange={setAiEnabled} />AI
+             </label>
             <AiSettings value={ai} onSave={(s) => { setAi(s); saveOrSettings(s); }} />
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-6 py-6">
-        <form onSubmit={(e) => { e.preventDefault(); void run(q); }} className="flex gap-2">
+        <form onSubmit={(e) => { e.preventDefault(); void run(q); }} className="flex flex-wrap gap-2">
           <input aria-label="Locality" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. 5 km N of Moshi, Kilimanjaro, Tanzania, 1800 m"
-            className="min-w-0 flex-1 rounded-md border border-input bg-card px-4 py-3 text-base shadow-xs outline-hidden focus:ring-3 focus:ring-ring/40" />
-          <div className="flex shrink-0 items-center gap-1 rounded-md border border-input bg-card px-3 shadow-xs" title="Elevation band (m)">
-            <span className="text-xs text-muted-foreground">Elev.</span>
-            <input aria-label="Minimum elevation (m)" type="number" value={band.min} onChange={(e) => setBand({ ...band, min: Number(e.target.value) })} className="w-20 bg-transparent px-1 py-2 text-base outline-hidden" />
-            <span>–</span>
-            <input aria-label="Maximum elevation (m)" type="number" value={band.max} onChange={(e) => setBand({ ...band, max: Number(e.target.value) })} className="w-20 bg-transparent px-1 py-2 text-base outline-hidden" />
-            <span className="text-xs text-muted-foreground">m</span>
-          </div>
+             className="min-w-0 basis-full rounded-md border border-input bg-card px-4 py-3 text-base shadow-xs outline-hidden focus:ring-3 focus:ring-ring/40 sm:basis-0 sm:flex-1" />
+           <fieldset aria-label="Elevation band (m)" className="flex min-w-0 items-center gap-2 rounded-md border border-input bg-card px-2 py-1 shadow-xs">
+             <span className="text-xs font-medium text-muted-foreground">Elevation<br />(m)</span>
+             <label className="block border-l border-border pl-2">
+               <span className="block text-xs text-muted-foreground">Min</span>
+               <input aria-label="Minimum elevation (m)" type="number" inputMode="decimal" value={band.min} onChange={(e) => setBand({ ...band, min: Number(e.target.value) })} className="elevation-input w-16 bg-transparent py-0.5 text-base outline-hidden focus:ring-2 focus:ring-ring" />
+             </label>
+             <label className="block border-l border-border pl-2">
+               <span className="block text-xs text-muted-foreground">Max</span>
+               <input aria-label="Maximum elevation (m)" type="number" inputMode="decimal" value={band.max} onChange={(e) => setBand({ ...band, max: Number(e.target.value) })} className="elevation-input w-16 bg-transparent py-0.5 text-base outline-hidden focus:ring-2 focus:ring-ring" />
+             </label>
+           </fieldset>
           <Button type="submit" size="lg" disabled={busy || !q.trim()} className="h-auto gap-2 px-6">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Find
           </Button>
@@ -94,6 +104,7 @@ function Index() {
           {EXAMPLES.map((ex) => <button key={ex} type="button" onClick={() => { setQ(ex); void run(ex); }} className="rounded-full border border-border px-2 py-0.5 text-muted-foreground hover:bg-accent">{ex}</button>)}
         </div>
         {!ai.key && <p className="mt-3 text-sm text-muted-foreground">Without an OpenRouter key the app uses the best gazetteer match only. Add a key in AI settings to read distances, directions and elevations.</p>}
+        {ai.key && !useAi && <p className="mt-3 text-sm text-muted-foreground">AI off — gazetteer only. Your OpenRouter key remains saved.</p>}
         {err && <p role="alert" className="mt-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{err}</p>}
 
         <div className="mt-6 grid gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
