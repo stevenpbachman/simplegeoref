@@ -26,10 +26,20 @@ export const Route = createFileRoute("/")({
 
 const EXAMPLES = ["5 km N of Moshi, Kilimanjaro, Tanzania, 1800 m", "Kakamega Forest, Kenya", "12 mi SW of Ubud, Bali, 600–900 ft"];
 
+/** "1800", "1500-2000", "1500 – 2000 m", "6000 ft" → metres; null when blank or unreadable. */
+function parseElevation(t: string): { min: number; max: number } | null {
+  const nums = (t.replace(/(\d)\s*[-–—]\s*/g, "$1 ").match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
+  if (!nums.length) return null;
+  const f = /ft|feet|'/i.test(t) ? 0.3048 : 1;
+  const a = Math.round((nums[0] ?? 0) * f), b = Math.round((nums[1] ?? nums[0] ?? 0) * f);
+  return { min: Math.min(a, b), max: Math.max(a, b) };
+}
+
 function copy(text: string, what: string) { void navigator.clipboard.writeText(text).then(() => toast.success(`${what} copied`)); }
 
 function Index() {
   const [q, setQ] = useState("");
+  const [elev, setElev] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<Result | null>(null);
@@ -45,7 +55,7 @@ function Index() {
     if (!text.trim()) return;
     setBusy(true); setErr(null);
     try {
-      const r = await resolveLocality(text.trim(), ai.key ? ai : null);
+      const r = await resolveLocality(text.trim(), ai.key ? ai : null, parseElevation(elev));
       setRes(r); setPoint(r.point); setRadius(r.radius); setFitKey(`${Date.now()}`);
       setMode(r.parsed.is_area && r.areaWkt && !r.parsed.offset ? "area" : "radius");
       if (r.parsed.elevation) setBand({ on: true, min: r.parsed.elevation.min - (r.parsed.elevation.min === r.parsed.elevation.max ? 100 : 0), max: r.parsed.elevation.max + (r.parsed.elevation.min === r.parsed.elevation.max ? 100 : 0) });
@@ -78,6 +88,8 @@ function Index() {
         <form onSubmit={(e) => { e.preventDefault(); void run(q); }} className="flex gap-2">
           <input aria-label="Locality" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. 5 km N of Moshi, Kilimanjaro, Tanzania, 1800 m"
             className="min-w-0 flex-1 rounded-md border border-input bg-card px-4 py-3 text-base shadow-xs outline-hidden focus:ring-3 focus:ring-ring/40" />
+          <input aria-label="Elevation (m)" value={elev} onChange={(e) => setElev(e.target.value)} placeholder="Elevation m, e.g. 1800 or 1500-2000"
+            className="w-56 shrink-0 rounded-md border border-input bg-card px-4 py-3 text-base shadow-xs outline-hidden focus:ring-3 focus:ring-ring/40" />
           <Button type="submit" size="lg" disabled={busy || !q.trim()} className="h-auto gap-2 px-6">
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Find
           </Button>
@@ -132,13 +144,26 @@ function Index() {
             {res && (
               <div className="space-y-3 rounded-lg border border-border bg-card p-5 text-sm">
                 <h2 className="font-display text-lg">How it was found</h2>
-                <p><span className="text-muted-foreground">Reference place:</span> {res.chosen.name} <span className="text-xs text-muted-foreground">({res.chosen.type})</span></p>
-                {res.parsed.offset && <p><span className="text-muted-foreground">Offset:</span> {res.parsed.offset.distance} {res.parsed.offset.unit} {String(res.parsed.offset.direction)}</p>}
-                {res.parsed.elevation && <p><span className="text-muted-foreground">Elevation:</span> {res.parsed.elevation.min}–{res.parsed.elevation.max} m (shown as elevation band)</p>}
-                {res.reasoning && <p className="text-muted-foreground">{res.reasoning}</p>}
+                <dl className="space-y-2">
+                  <div><dt className="text-xs text-muted-foreground">Method</dt>
+                    <dd>{res.usedAi ? <>AI-assisted: open model <span className="font-mono text-xs">{res.model}</span> via OpenRouter parsed the text and chose the reference place; coordinates come from the gazetteer, never the model.</> : "Gazetteer only: best text match from the gazetteer (no AI)."}</dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Gazetteer source</dt>
+                    <dd>OpenStreetMap Nominatim · <span className="text-xs text-muted-foreground">{res.licence}</span></dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Reference place</dt>
+                    <dd>{res.chosen.osmUrl ? <a href={res.chosen.osmUrl} target="_blank" rel="noreferrer" className="text-primary underline">{res.chosen.name}</a> : res.chosen.name} <span className="text-xs text-muted-foreground">({res.chosen.type})</span>
+                      <div className="font-mono text-xs text-muted-foreground">{res.chosen.lat.toFixed(5)}, {res.chosen.lng.toFixed(5)}</div></dd></div>
+                  <div><dt className="text-xs text-muted-foreground">Gazetteer searches</dt>
+                    <dd><ul className="list-disc pl-4 text-xs">{res.queriesTried.map((t) => <li key={t}>{t}</li>)}</ul></dd></div>
+                  {res.parsed.offset && <div><dt className="text-xs text-muted-foreground">Offset applied</dt><dd>{res.parsed.offset.distance} {res.parsed.offset.unit} {String(res.parsed.offset.direction)} of the reference place</dd></div>}
+                  {res.parsed.elevation && <div><dt className="text-xs text-muted-foreground">Elevation</dt><dd>{res.parsed.elevation.min}–{res.parsed.elevation.max} m (shown as elevation band)</dd></div>}
+                  <div><dt className="text-xs text-muted-foreground">Uncertainty</dt><dd>Point-radius method: extent of the reference place{res.parsed.offset ? " + distance precision + direction precision" : ""} = {res.radius.toLocaleString()} m</dd></div>
+                  {res.reasoning && <div><dt className="text-xs text-muted-foreground">{res.usedAi ? "AI reasoning" : "Note"}</dt><dd>{res.reasoning}</dd></div>}
+                  {res.evidence.length > 0 && <div><dt className="text-xs text-muted-foreground">Evidence used</dt><dd><ul className="list-disc pl-4 text-xs">{res.evidence.map((t, i) => <li key={i}>{t}</li>)}</ul></dd></div>}
+                  {res.parsed.notes && <div><dt className="text-xs text-muted-foreground">Parsing notes</dt><dd className="text-xs">{res.parsed.notes}</dd></div>}
+                </dl>
                 {res.candidates.length > 1 && (
-                  <details><summary className="cursor-pointer text-muted-foreground">{res.candidates.length} gazetteer matches</summary>
-                    <ul className="mt-2 space-y-1 text-xs">{res.candidates.map((c, i) => <li key={i} className={c === res.chosen ? "font-medium" : "text-muted-foreground"}>{c.name}</li>)}</ul>
+                  <details><summary className="cursor-pointer text-muted-foreground">{res.candidates.length} gazetteer matches considered</summary>
+                    <ul className="mt-2 space-y-1 text-xs">{res.candidates.map((c, i) => <li key={i} className={c === res.chosen ? "font-medium" : "text-muted-foreground"}>{c.osmUrl ? <a href={c.osmUrl} target="_blank" rel="noreferrer" className="underline">{c.name}</a> : c.name} ({c.type})</li>)}</ul>
                   </details>
                 )}
               </div>
