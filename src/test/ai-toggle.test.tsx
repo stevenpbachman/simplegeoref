@@ -31,11 +31,11 @@ describe("AI search toggle", () => {
     fireEvent.click(toggle);
     fireEvent.change(screen.getByRole("textbox", { name: "Locality" }), { target: { value: "Moshi, Tanzania" } });
     fireEvent.click(screen.getByRole("button", { name: "Find" }));
-    await waitFor(() => expect(resolveLocality).toHaveBeenCalledWith("Moshi, Tanzania", null, null));
+    await waitFor(() => expect(resolveLocality).toHaveBeenCalledWith("Moshi, Tanzania", null, null, null));
     expect(JSON.parse(localStorage.getItem(OR_SETTINGS) ?? "{}")).toEqual(settings);
     await waitFor(() => expect(toggle).toBeEnabled());
     fireEvent.click(toggle);
     fireEvent.click(screen.getByRole("button", { name: "Find" }));
-    await waitFor(() => expect(resolveLocality).toHaveBeenLastCalledWith("Moshi, Tanzania", settings, null));
+    await waitFor(() => expect(resolveLocality).toHaveBeenLastCalledWith("Moshi, Tanzania", settings, null, null));
   });
 });

@@ -1,6 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import L from "leaflet";
 import "leaflet/dist/leaflet.css";
+import { Copy, Ruler, Trash2, Undo2 } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { convertDistance, DEFAULT_DISTANCE_UNIT, pathDistance, type DistanceUnit } from "@/lib/measurement";
+import type { LatLng } from "@/lib/georef";
 import { decodeTerrarium, inBand } from "@/lib/elevation";
 import type { Candidate } from "@/lib/resolve";
 
@@ -11,10 +15,10 @@ function makeBandLayer(min: number, max: number) {
       const c = document.createElement("canvas"); c.width = c.height = 256;
       const img = new Image(); img.crossOrigin = "anonymous";
       img.onload = () => {
-        const ctx = c.getContext("2d")!; ctx.drawImage(img, 0, 0);
+        const ctx = c.getContext("2d"); if (!ctx) { done(undefined, c); return; } ctx.drawImage(img, 0, 0);
         const d = ctx.getImageData(0, 0, 256, 256); const px = d.data;
         for (let i = 0; i < px.length; i += 4) {
-          const ok = inBand(decodeTerrarium(px[i]!, px[i + 1]!, px[i + 2]!), min, max);
+          const ok = inBand(decodeTerrarium(px[i] ?? 0, px[i + 1] ?? 0, px[i + 2] ?? 0), min, max);
           px[i] = 230; px[i + 1] = 120; px[i + 2] = 20; px[i + 3] = ok ? 120 : 0;
         }
         ctx.putImageData(d, 0, 0); done(undefined, c);
@@ -37,8 +41,6 @@ function wktToLatLngs(wkt: string): L.LatLngExpression[][][] | null {
   return out.some((p) => p.length) ? out : null;
 }
 
-const INK = "#7a2e1f";
-
 export default function LocalityMap({ point, radius, area, candidates, band, onMove, onRadius, fitKey }: {
   point: { lat: number; lng: number } | null; radius: number | null; area: string | null; candidates: Candidate[];
   band: { on: boolean; min: number; max: number }; fitKey: string;
@@ -48,6 +50,13 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
   const map = useRef<L.Map | null>(null);
   const layer = useRef<L.LayerGroup | null>(null);
   const bandLayer = useRef<L.GridLayer | null>(null);
+  const measureLayer = useRef<L.LayerGroup | null>(null);
+  const [measuring, setMeasuring] = useState(false);
+  const measuringRef = useRef(false); measuringRef.current = measuring;
+  const [measurePoints, setMeasurePoints] = useState<LatLng[]>([]);
+  const [unit, setUnit] = useState<DistanceUnit>(DEFAULT_DISTANCE_UNIT);
+  const measured = convertDistance(pathDistance(measurePoints), unit);
+  const measurement = `${measured.toFixed(unit === "m" ? 0 : 3)} ${unit}`;
   const cb = useRef({ onMove, onRadius }); cb.current = { onMove, onRadius };
 
   useEffect(() => {
@@ -63,36 +72,61 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
     L.control.layers(base, undefined, { position: "topright" }).addTo(m);
     L.control.scale({ metric: true, imperial: false }).addTo(m);
     layer.current = L.layerGroup().addTo(m);
-    m.on("click", (e: L.LeafletMouseEvent) => cb.current.onMove(e.latlng.lat, e.latlng.lng));
+    measureLayer.current = L.layerGroup().addTo(m);
+    m.on("click", (e: L.LeafletMouseEvent) => {
+      if (measuringRef.current) setMeasurePoints((points) => [...points, { lat: e.latlng.lat, lng: e.latlng.lng }]);
+      else cb.current.onMove(e.latlng.lat, e.latlng.lng);
+    });
     const ro = new ResizeObserver(() => m.invalidateSize());
     ro.observe(el.current);
     return () => { ro.disconnect(); m.remove(); map.current = null; };
   }, []);
 
   useEffect(() => {
+    const g = measureLayer.current;
+    if (!g) return;
+    g.clearLayers();
+    const color = getComputedStyle(document.documentElement).getPropertyValue("--foreground").trim();
+    const coords = measurePoints.map((p) => L.latLng(p.lat, p.lng));
+    if (coords.length > 1) L.polyline(coords, { color, weight: 3, dashArray: "6 5", interactive: false }).addTo(g);
+    coords.forEach((p, i) => L.circleMarker(p, { radius: 4, color, fillOpacity: 1, interactive: false }).bindTooltip(String(i + 1)).addTo(g));
+    const last = coords[coords.length - 1];
+    if (last && coords.length > 1) L.tooltip({ permanent: true, direction: "top" }).setLatLng(last).setContent(measurement).addTo(g);
+  }, [measurePoints, measurement]);
+
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => { if (event.key === "Escape") setMeasuring(false); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  useEffect(() => {
     bandLayer.current?.remove(); bandLayer.current = null;
     if (!band.on || !map.current || !isFinite(band.min) || !isFinite(band.max)) return;
-    const t = setTimeout(() => { bandLayer.current = makeBandLayer(band.min, band.max).addTo(map.current!); }, 400);
+    const t = setTimeout(() => { const m = map.current; if (m) bandLayer.current = makeBandLayer(band.min, band.max).addTo(m); }, 400);
     return () => clearTimeout(t);
   }, [band.on, band.min, band.max]);
 
   useEffect(() => {
     const g = layer.current; if (!g) return;
+    const tokens = getComputedStyle(document.documentElement);
+    const INK = tokens.getPropertyValue("--primary").trim();
+    const accent = tokens.getPropertyValue("--accent-foreground").trim();
     g.clearLayers();
-    candidates.forEach((c) => L.circleMarker([c.lat, c.lng], { radius: 5, color: "#2f5d50", weight: 2, fillOpacity: 0.4 }).bindTooltip(c.name).addTo(g));
+    candidates.forEach((c) => L.circleMarker([c.lat, c.lng], { radius: 5, color: accent, weight: 2, fillOpacity: 0.4 }).bindTooltip(c.name).addTo(g));
     const poly = area ? wktToLatLngs(area) : null;
-    if (poly) L.polygon(poly, { color: "#2f5d50", weight: 2, dashArray: "5 4", fillOpacity: 0.06, interactive: false }).addTo(g);
+    if (poly) L.polygon(poly, { color: accent, weight: 2, dashArray: "5 4", fillOpacity: 0.06, interactive: false }).addTo(g);
     if (!point) return;
     const ll = L.latLng(point.lat, point.lng);
     const circ = radius ? L.circle(ll, { radius, color: INK, weight: 2, fillOpacity: 0.12, interactive: false }).addTo(g) : null;
     L.marker(ll, { draggable: true, title: "Georeferenced point (drag to move)", icon: L.divIcon({ className: "", iconSize: [18, 18], iconAnchor: [9, 9],
-      html: `<div style="width:18px;height:18px;border-radius:50%;background:${INK};border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.5)"></div>` }) })
+      html: `<div class="georef-point"></div>` }) })
       .on("dragend", (e) => { const p = (e.target as L.Marker).getLatLng(); cb.current.onMove(p.lat, p.lng); }).addTo(g);
     if (circ && radius) {
       const hLng = point.lng + radius / (111320 * Math.max(0.01, Math.cos((point.lat * Math.PI) / 180)));
       const lbl = (r: number) => `Uncertainty ${Math.round(r).toLocaleString()} m (drag to resize)`;
       L.marker([point.lat, hLng], { draggable: true, icon: L.divIcon({ className: "", iconSize: [14, 14], iconAnchor: [7, 7],
-        html: `<div style="width:14px;height:14px;border-radius:3px;background:#fff;border:2px solid ${INK};box-shadow:0 1px 3px rgba(0,0,0,.5);cursor:ew-resize"></div>` }) })
+        html: `<div class="georef-radius-handle"></div>` }) })
         .bindTooltip(lbl(radius))
         .on("drag", (e) => { const r = ll.distanceTo((e.target as L.Marker).getLatLng()); circ.setRadius(r); (e.target as L.Marker).setTooltipContent(lbl(r)); })
         .on("dragend", (e) => cb.current.onRadius(Math.max(1, Math.round(ll.distanceTo((e.target as L.Marker).getLatLng())))))
@@ -110,5 +144,19 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
     map.current.fitBounds(poly ? L.polygon(poly).getBounds().extend(b) : b, { maxZoom: 14 });
   }, [fitKey, point, radius, area]);
 
-  return <div ref={el} className="h-full w-full" aria-label="Map" />;
+  return <>
+    <div ref={el} className={`h-full w-full ${measuring ? "map-measuring" : ""}`} aria-label="Map" />
+    <div className="absolute left-14 right-14 top-3 z-[1000] flex w-fit max-w-[calc(100%-7rem)] flex-wrap items-center gap-1 rounded-md border border-border bg-card/95 p-1 shadow-sm" role="group" aria-label="Distance tool">
+      <Button size="icon" variant={measuring ? "default" : "ghost"} aria-label="Measure distance" aria-pressed={measuring} title="Measure distance" onClick={() => setMeasuring(!measuring)}><Ruler /></Button>
+      {(measuring || measurePoints.length > 0) && <>
+        <output className="px-1 font-mono text-xs tabular-nums" data-testid="measured-distance">{measurement}</output>
+        <div role="group" aria-label="Distance units" className="flex">
+          {(["km", "m", "mi"] as const).map((u) => <Button key={u} size="sm" variant={unit === u ? "secondary" : "ghost"} aria-pressed={unit === u} onClick={() => setUnit(u)} className="px-2">{u}</Button>)}
+        </div>
+        <Button size="icon" variant="ghost" aria-label="Undo measurement point" title="Undo measurement point" disabled={!measurePoints.length} onClick={() => setMeasurePoints((points) => points.slice(0, -1))}><Undo2 /></Button>
+        <Button size="icon" variant="ghost" aria-label="Clear measurement" title="Clear measurement" disabled={!measurePoints.length} onClick={() => setMeasurePoints([])}><Trash2 /></Button>
+        <Button size="icon" variant="ghost" aria-label="Copy distance" title="Copy distance" disabled={measurePoints.length < 2} onClick={() => void navigator.clipboard.writeText(measurement)}><Copy /></Button>
+      </>}
+    </div>
+  </>;
 }

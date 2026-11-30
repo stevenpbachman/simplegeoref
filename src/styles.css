@@ -148,6 +148,15 @@
 }
 
 @layer base {
+  .map-measuring, .map-measuring .leaflet-interactive { cursor: crosshair; }
+  .georef-point {
+    width: 18px; height: 18px; border-radius: 50%;
+    background: var(--primary); border: 3px solid var(--card);
+  }
+  .georef-radius-handle {
+    width: 14px; height: 14px; border-radius: 3px;
+    background: var(--card); border: 2px solid var(--primary); cursor: ew-resize;
+  }
   .elevation-input {
     appearance: textfield;
     -moz-appearance: textfield;

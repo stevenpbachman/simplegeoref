@@ -34,3 +34,6 @@ use the editor.
 - Models only parse the locality and pick among gazetteer candidates; coordinates always come from Nominatim plus `src/lib/georef.ts` maths — avoids hallucinated coordinates.
 - Uncertainty uses the point-radius method (place extent + distance precision + direction precision) in `src/lib/georef.ts`, tested in `src/test/georef.test.ts`.
 - Leaflet map (`src/components/LocalityMap.tsx`) is loaded with React.lazy behind ClientOnly — Leaflet touches window at import.
+- Country autocomplete uses a local ISO country list; pass the selection to every Nominatim query and both AI prompts so fallbacks cannot escape the country constraint.
+- Map measurements keep a separate path and use the existing great-circle maths with display-only unit conversion so measuring never moves the georeferenced point.
+- Desktop results scroll independently beside a viewport-filling map so long explanations do not push the map off screen.

@@ -8,6 +8,7 @@ import { AiSettings } from "@/components/AiSettings";
 import { loadOrSettings, saveOrSettings, FREE_ROUTER, type OrSettings } from "@/lib/openrouter";
 import { resolveLocality, type Result } from "@/lib/resolve";
 import { circleWkt } from "@/lib/georef";
+import { countries, findCountry } from "@/lib/countries";
 
 const LocalityMap = lazy(() => import("@/components/LocalityMap"));
 
@@ -25,12 +26,12 @@ export const Route = createFileRoute("/")({
   component: Index,
 });
 
-const EXAMPLES = ["5 km N of Moshi, Kilimanjaro, Tanzania, 1800 m", "Kakamega Forest, Kenya", "12 mi SW of Ubud, Bali, 600–900 ft"];
-
 function copy(text: string, what: string) { void navigator.clipboard.writeText(text).then(() => toast.success(`${what} copied`)); }
 
 function Index() {
   const [q, setQ] = useState("");
+  const [countryInput, setCountryInput] = useState("");
+  const [searchedCountry, setSearchedCountry] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<Result | null>(null);
@@ -46,9 +47,12 @@ function Index() {
 
   const run = async (text: string) => {
     if (!text.trim()) return;
+    const country = findCountry(countryInput);
+    if (countryInput.trim() && !country) { setErr("Choose a country from the suggestions, or leave Country blank."); return; }
     setBusy(true); setErr(null);
     try {
-      const r = await resolveLocality(text.trim(), useAi ? ai : null, band.on ? { min: band.min, max: band.max } : null);
+      const r = await resolveLocality(text.trim(), useAi ? ai : null, band.on ? { min: band.min, max: band.max } : null, country);
+      setSearchedCountry(country?.name ?? "");
       setRes(r); setPoint(r.point); setRadius(r.radius); setFitKey(`${Date.now()}`);
       setMode(r.parsed.is_area && r.areaWkt && !r.parsed.offset ? "area" : "radius");
       if (r.parsed.elevation) setBand({ on: true, min: r.parsed.elevation.min - (r.parsed.elevation.min === r.parsed.elevation.max ? 100 : 0), max: r.parsed.elevation.max + (r.parsed.elevation.min === r.parsed.elevation.max ? 100 : 0) });
@@ -60,9 +64,9 @@ function Index() {
   const latlon = point ? `${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}` : "";
 
   return (
-    <div className="min-h-screen bg-background">
-      <header className="border-b border-border">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-4 px-6 py-4">
+    <div className="flex min-h-dvh flex-col bg-background md:h-dvh md:overflow-hidden">
+      <header className="shrink-0 border-b border-border">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3 px-4 py-3">
           <div className="flex min-w-0 items-center gap-3">
             <MapPin className="h-6 w-6 shrink-0 text-primary" />
             <div className="min-w-0">
@@ -80,8 +84,10 @@ function Index() {
         </div>
       </header>
 
-      <main className="mx-auto max-w-7xl px-6 py-6">
-        <form onSubmit={(e) => { e.preventDefault(); void run(q); }} className="flex flex-wrap gap-2">
+      <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3 md:min-h-0">
+        <form onSubmit={(e) => { e.preventDefault(); void run(q); }} className="flex shrink-0 flex-wrap gap-2">
+          <input aria-label="Country" list="country-options" value={countryInput} onChange={(e) => setCountryInput(e.target.value)} onBlur={() => { const c = findCountry(countryInput); if (c) setCountryInput(c.name); }} placeholder="Country (optional)" disabled={busy} className="min-w-0 basis-full rounded-md border border-input bg-card px-3 py-3 text-sm outline-hidden focus:ring-3 focus:ring-ring/40 sm:w-44 sm:basis-auto" />
+          <datalist id="country-options">{countries.map((country) => <option key={country.code} value={country.name} />)}</datalist>
           <input aria-label="Locality" value={q} onChange={(e) => setQ(e.target.value)} placeholder="e.g. 5 km N of Moshi, Kilimanjaro, Tanzania, 1800 m"
              className="min-w-0 basis-full rounded-md border border-input bg-card px-4 py-3 text-base shadow-xs outline-hidden focus:ring-3 focus:ring-ring/40 sm:basis-0 sm:flex-1" />
            <fieldset aria-label="Elevation band (m)" className="flex min-w-0 items-center gap-2 rounded-md border border-input bg-card px-2 py-1 shadow-xs">
@@ -99,16 +105,10 @@ function Index() {
             {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Search className="h-4 w-4" />} Find
           </Button>
         </form>
-        <div className="mt-2 flex flex-wrap gap-2 text-xs">
-          <span className="text-muted-foreground">Try:</span>
-          {EXAMPLES.map((ex) => <button key={ex} type="button" onClick={() => { setQ(ex); void run(ex); }} className="rounded-full border border-border px-2 py-0.5 text-muted-foreground hover:bg-accent">{ex}</button>)}
-        </div>
-        {!ai.key && <p className="mt-3 text-sm text-muted-foreground">Without an OpenRouter key the app uses the best gazetteer match only. Add a key in AI settings to read distances, directions and elevations.</p>}
-        {ai.key && !useAi && <p className="mt-3 text-sm text-muted-foreground">AI off — gazetteer only. Your OpenRouter key remains saved.</p>}
-        {err && <p role="alert" className="mt-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{err}</p>}
+        {err && <p role="alert" className="shrink-0 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">{err}</p>}
 
-        <div className="mt-6 grid gap-6 lg:grid-cols-[380px_minmax(0,1fr)]">
-          <section aria-label="Result" className="space-y-4">
+        <div className="grid flex-1 gap-4 md:min-h-0 md:grid-cols-[300px_minmax(0,1fr)] lg:grid-cols-[320px_minmax(0,1fr)]">
+          <section aria-label="Result" className="order-2 space-y-4 md:order-1 md:min-h-0 md:overflow-y-auto md:pr-1">
             <div className="rounded-lg border border-border bg-card p-5">
               <h2 className="font-display text-lg">Result</h2>
               {!point ? <p className="mt-2 text-sm text-muted-foreground">Enter a locality to get coordinates. Click or drag on the map to adjust.</p> : (
@@ -155,6 +155,7 @@ function Index() {
                     <dd>{res.usedAi ? <>AI-assisted: open model <span className="font-mono text-xs">{res.model}</span> via OpenRouter parsed the text and chose the reference place; coordinates come from the gazetteer, never the model.</> : "Gazetteer only: best text match from the gazetteer (no AI)."}</dd></div>
                   <div><dt className="text-xs text-muted-foreground">Gazetteer source</dt>
                     <dd>OpenStreetMap Nominatim · <span className="text-xs text-muted-foreground">{res.licence}</span></dd></div>
+                  {searchedCountry && <div><dt className="text-xs text-muted-foreground">Country constraint</dt><dd>{searchedCountry}</dd></div>}
                   <div><dt className="text-xs text-muted-foreground">Reference place</dt>
                     <dd>{res.chosen.osmUrl ? <a href={res.chosen.osmUrl} target="_blank" rel="noreferrer" className="text-primary underline">{res.chosen.name}</a> : res.chosen.name} <span className="text-xs text-muted-foreground">({res.chosen.type})</span>
                       <div className="font-mono text-xs text-muted-foreground">{res.chosen.lat.toFixed(5)}, {res.chosen.lng.toFixed(5)}</div></dd></div>
@@ -177,8 +178,8 @@ function Index() {
 
           </section>
 
-          <section className="relative isolate z-0 h-[70vh] min-h-[480px] overflow-hidden rounded-lg border border-border">
-            <label className="absolute bottom-6 left-3 z-[1000] flex items-center gap-2 rounded-md border border-border bg-card/95 px-3 py-1.5 text-sm font-medium shadow-sm">
+          <section aria-label="Locality map" className="relative isolate z-0 order-1 h-[55dvh] min-h-64 overflow-hidden rounded-lg border border-border md:order-2 md:h-full md:min-h-0">
+            <label className="absolute bottom-7 left-3 z-[1000] flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-md border border-border bg-card/95 px-3 py-1.5 text-xs font-medium shadow-sm">
               <input type="checkbox" checked={band.on} onChange={(e) => setBand({ ...band, on: e.target.checked })} />Elevation band {band.min}–{band.max} m
             </label>
             <ClientOnly fallback={<div className="h-full w-full bg-muted" />}>
@@ -189,7 +190,6 @@ function Index() {
             </ClientOnly>
           </section>
         </div>
-        <p className="mt-6 text-xs text-muted-foreground">Gazetteer: OpenStreetMap Nominatim. Uncertainty follows the point-radius method: place extent + distance precision + direction precision.</p>
       </main>
     </div>
   );
