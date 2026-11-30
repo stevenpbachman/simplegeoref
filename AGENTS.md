@@ -30,19 +30,19 @@ use the editor.
 <!-- LOVABLE:END -->
 
 ## Project rules
-- OpenRouter remains browser-only with the user's own localStorage key; Cloud powers shared web/API gazetteer caching, quotas and monitoring, never AI — keeps model keys off our servers.
+- OpenRouter remains browser-only with the user's own localStorage key; Cloud powers shared web gazetteer caching, throttling and monitoring, never AI — keeps model keys off our servers.
 - Models only parse the locality and pick among gazetteer candidates; coordinates always come from the configured gazetteer plus `src/lib/georef.ts` maths — avoids hallucinated coordinates.
 - Uncertainty uses the point-radius method (place extent + distance precision + direction precision) in `src/lib/georef.ts`, tested in `src/test/georef.test.ts`.
 - Leaflet map (`src/components/LocalityMap.tsx`) is loaded with React.lazy behind ClientOnly — Leaflet touches window at import.
 - Country autocomplete uses a local ISO country list; pass the selection to every gazetteer query and both AI prompts so fallbacks cannot escape the country constraint.
 - Map measurements keep a separate path and use the existing great-circle maths with display-only unit conversion so measuring never moves the georeferenced point.
 - Desktop results scroll independently beside a viewport-filling map so long explanations do not push the map off screen.
-- Browser searches use `/api/public/gazetteer`; web and API calls share server-only orchestration and the response adapter in `src/lib/gazetteer.ts`, never importing OpenRouter server-side — prevents AI use and accounts for all upstream credits.
-- Public API system tables have service-role-only access; validate public queries before server-managed cache/log writes and never expose logs — public read-only callers cannot modify application data.
-- Store the gazetteer username and global hourly/daily outgoing counters in server-only service settings; atomically check credits and IP allowance under the shared lease — prevents concurrent clients bypassing provider limits.
-- Namespace caches by provider and exact-query versus fallback API mode; never reuse another provider's records — cached data cannot silently change its provenance.
+- Browser searches use a CSRF-protected app-internal POST server function and shared server-only cache/throttle orchestration; never import OpenRouter server-side — keeps georeferencing user-triggered and model keys off servers.
+- Gazetteer system tables have service-role-only access; validate web queries before server-managed cache/log writes and never expose logs — visitors cannot modify application data.
+- Keep the web gazetteer service URL in private service settings and reserve outgoing slots under the shared database lease — allows service switching without code changes and enforces application-wide spacing.
+- Namespace caches by provider and exact web query; never reuse another provider's records — cached data cannot silently change its provenance.
 - Missing gazetteer extents produce null uncertainty and no automatic WKT, not invented radii; offsets still move the point but cannot manufacture a complete uncertainty — preserves honest spatial precision.
-- API IP limits use fixed minute buckets keyed by salted SHA-256 HMAC and are consumed only just before the first uncached outgoing call; cache hits are exempt and stale buckets are cleaned on requests plus hourly cron — avoids charging repeat queries and retaining raw IPs.
-- Keep `/georef` as the requested API alias and `/api/public/georef` as the auth-bypass external path, with one shared handler — site access restrictions must not break external callers using the public path.
+- Web IP limits use fixed minute buckets keyed by salted SHA-256 HMAC and are consumed only just before each uncached outgoing call; cache hits are exempt and stale buckets are cleaned on requests plus hourly cron — avoids charging repeat queries and retaining raw IPs.
+- Do not add public georeferencing routes or all-origin CORS to the web lookup — the retired external service must not bypass web-only usage safeguards.
 - Darwin Core preview, clipboard text and CSV share `src/lib/darwin-core.ts` using the successful search snapshot and current adjusted point/radius/footprint; absent values stay blank and matches stay unverified — displayed and exported records cannot drift or invent precision.
 - CSV exports are browser-generated UTF-8 files with quoted fields and delayed URL cleanup; keep details tabs in `GeoreferenceDetails` — downloads need no server changes and the map remains viewport-bound.

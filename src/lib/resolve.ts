@@ -1,8 +1,8 @@
-/** Resolve a locality string: model parses it, GeoNames supplies coordinates, maths gives uncertainty when extent is known. */
+/** Resolve a locality string: model parses it, Nominatim supplies coordinates, maths gives uncertainty when extent is known. */
 import { applyOffset, circleWkt, geojsonToWkt, type LatLng, type Offset } from "./georef";
 import { chatJson, type OrSettings } from "./openrouter";
 import type { Country } from "./countries";
-import { candidateExtent, fallbackQueries, GEONAMES_LICENCE, searchGazetteer, type Candidate } from "./gazetteer";
+import { candidateExtent, fallbackQueries, NOMINATIM_LICENCE, searchGazetteer, type Candidate } from "./gazetteer";
 
 export type { Candidate } from "./gazetteer";
 export type Parsed = {
@@ -77,5 +77,5 @@ export async function resolveLocality(text: string, s: OrSettings | null, elevat
   const radius = extent === null ? null : Math.max(projected.radius, 1);
   const areaWkt = geojsonToWkt(chosen.geojson);
   const wkt = !offset && areaWkt ? areaWkt : radius === null ? "" : circleWkt(point, radius);
-  return { point, radius, wkt, areaWkt, chosen, candidates, parsed: { ...parsed, offset }, reasoning, usedAi, model: usedAi ? s?.model ?? null : null, queriesTried: [...tried], evidence, licence: GEONAMES_LICENCE };
+  return { point, radius, wkt, areaWkt, chosen, candidates, parsed: { ...parsed, offset }, reasoning, usedAi, model: usedAi ? s?.model ?? null : null, queriesTried: [...tried], evidence, licence: NOMINATIM_LICENCE };
 }

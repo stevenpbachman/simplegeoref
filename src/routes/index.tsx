@@ -1,4 +1,4 @@
-import { ClientOnly, createFileRoute, Link } from "@tanstack/react-router";
+import { ClientOnly, createFileRoute } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Copy, Loader2, MapPin, Search } from "lucide-react";
 import { toast } from "sonner";
@@ -20,7 +20,7 @@ export const Route = createFileRoute("/")({
       { title: "Locality Georeferencer — locality text to coordinates" },
       { name: "description", content: "Turn a specimen locality description into decimal latitude and longitude with an uncertainty radius or WKT area." },
       { property: "og:title", content: "Locality Georeferencer" },
-      { property: "og:description", content: "Locality text to decimal coordinates with uncertainty, using open AI models and GeoNames." },
+      { property: "og:description", content: "Locality text to decimal coordinates with uncertainty, using open AI models and Nominatim / OpenStreetMap." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
     ],
@@ -82,7 +82,6 @@ function Index() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-3">
-             <Button asChild variant="ghost" size="sm"><Link to="/api-help">API</Link></Button>
              <span className="hidden text-xs text-muted-foreground md:inline">{useAi ? `AI: ${ai.model}` : "AI off — gazetteer only"}</span>
              <label className="flex items-center gap-2 text-sm font-medium" title={ai.key ? "Use AI for locality searches" : "Add an OpenRouter key in AI settings to enable AI"}>
                <Switch aria-label="Use AI" checked={useAi} disabled={!ai.key || busy} onCheckedChange={setAiEnabled} />AI
@@ -136,7 +135,7 @@ function Index() {
                         ))}
                       </div>
                     </div>
-                    {radius === null && <p className="mt-2 text-xs text-muted-foreground">Uncertainty unavailable: the GeoNames record has no place extent. WKT requires a radius.</p>}
+                    {radius === null && <p className="mt-2 text-xs text-muted-foreground">Uncertainty unavailable: the gazetteer record has no place extent. WKT requires a radius.</p>}
                     {mode === "radius" ? (
                       <div className="mt-3 flex items-end gap-2">
                         <label className="font-mono"><span className="sr-only">Uncertainty radius (m)</span>

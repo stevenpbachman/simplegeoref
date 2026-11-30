@@ -1,5 +1,5 @@
 import { findCountry } from "./countries";
-import { matchFields } from "./georef-api";
+import { candidateSources } from "./gazetteer";
 import type { LatLng } from "./georef";
 import type { Result } from "./resolve";
 
@@ -19,15 +19,14 @@ export type StandardResultInput = {
 
 export function toDarwinCore(input: StandardResultInput): DarwinCoreRow {
   const { result, point, radius, footprintWkt } = input;
-  const matched = matchFields(result.chosen);
-  const country = matched.matchedCountry ?? input.selectedCountry;
+  const country = result.chosen.country ?? findCountry(result.chosen.name.split(",").at(-1) ?? "")?.name ?? input.selectedCountry;
   const elevation = result.parsed.elevation;
   const moved = Math.abs(point.lat - result.point.lat) > 1e-8 || Math.abs(point.lng - result.point.lng) > 1e-8;
   const resized = radius !== result.radius;
   const protocol = result.usedAi ? "SimpleGeoRef AI-assisted gazetteer lookup" : "SimpleGeoRef gazetteer lookup";
   const remarks = [
     `Reference place: ${result.chosen.name}.`, result.reasoning,
-    result.usedAi && result.model ? `AI model: ${result.model} via OpenRouter; coordinates from GeoNames.` : "No AI used.",
+    result.usedAi && result.model ? `AI model: ${result.model} via OpenRouter; coordinates from Nominatim / OpenStreetMap.` : "No AI used.",
     result.parsed.offset ? `Offset: ${result.parsed.offset.distance} ${result.parsed.offset.unit} ${result.parsed.offset.direction}.` : "",
     result.evidence.length ? `Evidence: ${result.evidence.join("; ")}.` : "", result.parsed.notes ?? "",
     moved ? "Coordinates manually adjusted after lookup." : "",
@@ -44,7 +43,7 @@ export function toDarwinCore(input: StandardResultInput): DarwinCoreRow {
     maximumElevationInMeters: elevation ? String(Math.max(elevation.min, elevation.max)) : "",
     footprintWKT: footprintWkt, footprintSRS: footprintWkt ? "EPSG:4326" : "",
     georeferencedDate: input.georeferencedDate, georeferenceProtocol: protocol + (result.parsed.offset ? "; offset projection" : "") + (radius === null ? "" : "; point-radius method"),
-    georeferenceSources: matched.georeferenceSources ?? "", georeferenceVerificationStatus: "unverified", georeferenceRemarks: remarks,
+    georeferenceSources: candidateSources(result.chosen), georeferenceVerificationStatus: "unverified", georeferenceRemarks: remarks,
   };
 }
 

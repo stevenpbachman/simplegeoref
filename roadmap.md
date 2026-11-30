@@ -1,19 +1,6 @@
 # Tasks
-- [x] Add and verify a key-aware AI toggle that supports gazetteer-only searches.
-- [x] Clarify minimum/maximum elevation inputs and remove their stepper buttons.
-- [x] Fit the map to the available screen and remove examples and AI-off helper lines.
-- [x] Add a map distance tool with kilometres by default and converted units.
-- [x] Add optional country autocomplete and constrain all gazetteer searches.
-- [x] Add a public gazetteer-only JSON API with validation and CORS.
-- [x] Add persistent cache, upstream throttling, and hashed request monitoring.
-- [x] Add a fixed 60/minute SHA-256 IP limiter for uncached outgoing requests; exempt cache hits and delete rows older than one hour.
-- [x] Add supplied API help, OpenRefine steps with 1500 ms throttle, status review, and R example.
-- [x] Verify API contract, database limits/cache/throttle, help navigation, and desktop/mobile layout.
-- [x] Switch web app and API gazetteer searches, sources, and help to GeoNames.
-- [x] Share server-side caching and enforce GeoNames hourly/daily credits across web and API searches.
-- [x] Preserve honest uncertainty when a GeoNames record has no bounding box.
-- [x] Configure the supplied GeoNames username and retain GeoNames for API and web searches as confirmed.
-- [ ] Verify a real lookup plus repeat-cache hit (blocked: GeoNames reports the supplied account does not exist; user must check registration and web-service activation).
-- [x] Add Darwin Core standard results, CSV download, and copy from the current result.
-- [x] Split result details into How it was found and Standard results tabs.
-- [x] Verify CSV contents, copied fields, manual adjustments, and tab layouts.
+- [x] Remove the public API, OpenRefine help page, and API navigation.
+- [x] Restore Nominatim for user-triggered web searches, source links, and Darwin Core exports.
+- [x] Keep country constraints, browser-only AI, honest uncertainty, and CSV/copy controls.
+- [x] Preserve shared caching and global outgoing throttling with a privately configurable service URL.
+- [x] Verify real web lookup, repeat-cache hit, retired endpoints, exports, and database spacing.

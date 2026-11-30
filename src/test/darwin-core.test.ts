@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { DARWIN_CORE_FIELDS, darwinCoreCsv, standardResultsText, toDarwinCore, type StandardResultInput } from "@/lib/darwin-core";
 import type { Result } from "@/lib/resolve";
 
-const chosen = { name: "Mulanje, Malawi", lat: -15.93, lng: 35.6, type: "P/PPL", recordId: "925789", recordUrl: "https://www.geonames.org/925789/", bbox: null, country: "Malawi", query: "Mulanje" };
+const chosen = { name: "Mulanje, Malawi", lat: -15.93, lng: 35.6, type: "place/town", recordId: "node/925789", recordUrl: "https://www.openstreetmap.org/node/925789", bbox: null, country: "Malawi", query: "Mulanje" };
 const result: Result = {
   point: { lat: -15.93, lng: 35.6 }, radius: 2000, wkt: "POLYGON((35 -15, 36 -15, 35 -15))", areaWkt: null,
   chosen, candidates: [chosen], parsed: { queries: ["Mulanje"], offset: null, elevation: { min: 1500, max: 1800 }, is_area: false },
-  reasoning: "Matching locality and country.", usedAi: false, model: null, queriesTried: ["Mulanje"], evidence: [], licence: "Data © GeoNames, CC BY 4.0",
+  reasoning: "Matching locality and country.", usedAi: false, model: null, queriesTried: ["Mulanje"], evidence: [], licence: "© OpenStreetMap contributors, ODbL; Nominatim",
 };
 const input: StandardResultInput = { result, verbatimLocality: "  Mulanje, Malawi  ", selectedCountry: "Malawi", point: result.point, radius: 2000, footprintWkt: result.wkt, georeferencedDate: "2026-11-30T13:47:00.000Z" };
 
@@ -41,7 +41,7 @@ describe("Darwin Core result mapping", () => {
   });
   it("exports source IDs and the actual georeference date without claiming verification", () => {
     const row = toDarwinCore(input);
-    expect(row.georeferenceSources).toContain("GeoNames; geonameId 925789");
+    expect(row.georeferenceSources).toContain("Nominatim / OpenStreetMap; record node/925789");
     expect(row.georeferencedDate).toBe("2026-11-30T13:47:00.000Z");
     expect(row.georeferenceVerificationStatus).toBe("unverified");
     expect(row.georeferenceProtocol).toContain("SimpleGeoRef gazetteer lookup");

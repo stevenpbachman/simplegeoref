@@ -90,6 +90,7 @@ export type Database = {
           lease_until: string | null
           next_allowed: string
           search_url: string | null
+          web_search_url: string
         }
         Insert: {
           credit_day?: string | null
@@ -103,6 +104,7 @@ export type Database = {
           lease_until?: string | null
           next_allowed?: string
           search_url?: string | null
+          web_search_url?: string
         }
         Update: {
           credit_day?: string | null
@@ -116,6 +118,7 @@ export type Database = {
           lease_until?: string | null
           next_allowed?: string
           search_url?: string | null
+          web_search_url?: string
         }
         Relationships: []
       }
@@ -144,6 +147,10 @@ export type Database = {
       }
       georef_take_limit: { Args: { p_ip_hash: string }; Returns: Json }
       georef_upstream_slot: { Args: { p_token: string }; Returns: number }
+      web_gazetteer_acquire: {
+        Args: { p_country: string; p_locality: string; p_token: string }
+        Returns: Json
+      }
     }
     Enums: {
       [_ in never]: never
