@@ -49,6 +49,7 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
 }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
+  const fitted = useRef("");
   const layer = useRef<L.LayerGroup | null>(null);
   const bandLayer = useRef<L.GridLayer | null>(null);
   const measureLayer = useRef<L.LayerGroup | null>(null);
@@ -64,6 +65,7 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
     if (!el.current || map.current) return;
     const m = L.map(el.current, { worldCopyJump: true }).setView([10, 20], 2);
     map.current = m;
+    fitted.current = "";
     // Gazetteer provenance stays visible even on Satellite or Topographic.
     m.attributionControl.addAttribution(OSM_ATTRIBUTION_HTML);
     const base = {
@@ -138,7 +140,6 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
   }, [point, radius, area, candidates]);
 
   // Zoom to each new result.
-  const fitted = useRef("");
   useEffect(() => {
     if (!map.current || !point || fitKey === fitted.current) return;
     fitted.current = fitKey;
