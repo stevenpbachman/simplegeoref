@@ -163,7 +163,7 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
     <div ref={el} className={`h-full w-full ${measuring ? "map-measuring" : ""}`} aria-label="Map" />
     <div className="map-centre-crosshair" aria-label="Map centre crosshair" />
     <output aria-label="Map centre coordinates" className="pointer-events-none absolute left-1/2 top-1/2 z-[600] mt-5 max-w-full -translate-x-1/2 whitespace-nowrap rounded border border-border bg-card/95 px-1.5 py-0.5 font-mono text-[10px] text-foreground">{centre.lat.toFixed(6)}, {centre.lng.toFixed(6)}</output>
-    <div ref={searchControl} className="absolute left-14 right-14 top-14 z-[1000] max-w-80">
+    <div ref={searchControl} className="absolute left-14 right-14 top-3 z-[1000] max-w-80">
       <MapPlaceSearch country={country} onSelect={(candidate) => {
         const m = map.current;
         if (!m) return;
