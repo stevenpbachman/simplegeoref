@@ -34,7 +34,7 @@ export async function chatJson<T>(s: OrSettings, system: string, user: string): 
   for (let attempt = 0; ; attempt++) {
     const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
-      headers: { Authorization: `Bearer ${s.key}`, "Content-Type": "application/json", "HTTP-Referer": window.location.origin, "X-Title": "Locality Georeferencer" },
+      headers: { Authorization: `Bearer ${s.key}`, "Content-Type": "application/json", "HTTP-Referer": window.location.origin, "X-Title": "SimpleGeoRef" },
       body: JSON.stringify({ model, temperature: 0, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
     });
     // A busy free model: switch to the free router, which picks one with capacity.

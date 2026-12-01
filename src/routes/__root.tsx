@@ -82,10 +82,10 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
-      { title: "Locality Georeferencer" },
+      { title: "SimpleGeoRef" },
       { name: "description", content: "Locality text to decimal coordinates with uncertainty." },
       { name: "author", content: "Lovable" },
-      { property: "og:title", content: "Locality Georeferencer" },
+      { property: "og:title", content: "SimpleGeoRef" },
       { property: "og:description", content: "Locality text to decimal coordinates with uncertainty." },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary_large_image" },

@@ -101,7 +101,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
           <div className="flex min-w-0 items-center gap-3">
             <MapPin className="h-6 w-6 shrink-0 text-primary" />
             <div className="min-w-0">
-              <h1 className="truncate font-display text-2xl leading-none">Locality Georeferencer</h1>
+              <h1 className="truncate font-display text-2xl leading-none">SimpleGeoRef</h1>
               <p className="mt-1 truncate text-xs text-muted-foreground">Locality text → decimal coordinates with uncertainty</p>
             </div>
           </div>
