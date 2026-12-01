@@ -38,8 +38,8 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
   const useAi = aiEnabled && !!ai.key;
   const [fitKey, setFitKey] = useState(initial?.review ? "saved-review" : "");
   const [settingsReady, setSettingsReady] = useState(false);
-  const [valid, setValid] = useState(savedStatus === "valid");
-  const [couldBeImproved, setCouldBeImproved] = useState(savedStatus === "not valid · could be improved");
+  const [valid, setValid] = useState(savedStatus?.startsWith("valid") ?? false);
+  const [couldBeImproved, setCouldBeImproved] = useState(savedStatus?.endsWith("could be improved") ?? false);
   const autoStarted = useRef(false);
   const requestActive = useRef(false);
   useEffect(() => { setAi(loadOrSettings()); setSettingsReady(true); }, []);
@@ -116,8 +116,10 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
       {onSave && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
         <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-0 sm:flex-1"><Button variant="ghost" size="sm" className="shrink-0" onClick={onCancel}><ArrowLeft />Table</Button><span className="truncate text-sm font-medium">{recordLabel}</span></div>
         <span className="text-xs font-medium text-muted-foreground">{validationMode ? "Validate georeference" : "Find georeference"}</span>
-        <label className="flex items-center gap-2 text-sm"><span className={!valid ? "font-semibold" : "text-muted-foreground"}>Not valid</span><Switch aria-label="Valid" checked={valid} onCheckedChange={setValid} disabled={busy} /><span className={valid ? "font-semibold" : "text-muted-foreground"}>Valid</span></label>
-        <label className={`flex flex-wrap items-center gap-2 text-sm ${valid ? "text-muted-foreground" : ""}`}><span className={!couldBeImproved && !valid ? "font-semibold" : ""}>Good as it gets</span><Switch aria-label="Could be improved" checked={couldBeImproved} onCheckedChange={setCouldBeImproved} disabled={busy || valid} /><span className={couldBeImproved && !valid ? "font-semibold" : ""}>Could be improved</span></label>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+          <label className="flex items-center gap-2 text-sm"><span className={!valid ? "font-semibold text-destructive" : "text-muted-foreground"}>Not valid</span><Switch className="data-[state=checked]:bg-success data-[state=unchecked]:bg-destructive" aria-label="Valid" checked={valid} onCheckedChange={setValid} disabled={busy} /><span className={valid ? "font-semibold text-success" : "text-muted-foreground"}>Valid</span></label>
+          <label className={`flex items-center gap-2 border-l border-border pl-5 text-sm ${!valid ? "opacity-50" : ""}`}><span className={!couldBeImproved ? "font-semibold text-success" : "text-muted-foreground"}>Good as it gets</span><Switch className="data-[state=checked]:bg-destructive data-[state=unchecked]:bg-success" aria-label="Could be improved" checked={couldBeImproved} onCheckedChange={setCouldBeImproved} disabled={busy || !valid} /><span className={couldBeImproved ? "font-semibold text-destructive" : "text-muted-foreground"}>Could be improved</span></label>
+        </div>
         <Button size="sm" disabled={busy} onClick={() => onSave({ status, review: reviewedStandard && res && point && flag ? { standard: { ...reviewedStandard, georeferenceRemarks: `${originalCoordinates ? original?.georeferenceRemarks ?? "" : reviewedStandard.georeferenceRemarks} Review status: ${status}.`.trim() }, result: res, point, radius, mode, band, flag } : null })}><Save />Save & return</Button>
       </div>}
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3 md:min-h-0">

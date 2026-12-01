@@ -156,7 +156,7 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
     fitted.current = fitKey;
     const b = L.latLng(point.lat, point.lng).toBounds(Math.max((radius ?? 1000) * 2.4, 2000));
     const poly = area ? wktToLatLngs(area) : null;
-    map.current.fitBounds(poly ? L.polygon(poly).getBounds().extend(b) : b, { maxZoom: 14 });
+    map.current.fitBounds(poly ? L.polygon(poly).getBounds().extend(b) : b, { maxZoom: 14, animate: false });
   }, [fitKey, point, radius, area]);
 
   return <>

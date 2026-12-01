@@ -27,11 +27,11 @@ export type ReviewInitial = {
   review?: Review; autoFind: boolean; aiEnabled?: boolean;
 };
 export const BATCH_REVIEWS_KEY = "simplegeoref:gbif-reviews:v1";
-export type ReviewStatus = "valid" | "not valid · good as it gets" | "not valid · could be improved";
+export type ReviewStatus = "valid" | "not valid" | "valid · good as it gets" | "valid · could be improved" | "not valid · good as it gets" | "not valid · could be improved";
 export type ReviewSubmission = { review: Review | null; status: ReviewStatus };
 export type SavedBatchReview = ReviewSubmission & { occurrence: Occurrence; taxonKey?: number };
 export function decisionStatus(valid: boolean, couldBeImproved: boolean): ReviewStatus {
-  return valid ? "valid" : couldBeImproved ? "not valid · could be improved" : "not valid · good as it gets";
+  return valid ? couldBeImproved ? "valid · could be improved" : "valid · good as it gets" : "not valid";
 }
 export function reviewedBatchCsv(rows: SavedBatchReview[]): string {
   const fields = ["gbifID", "occurrenceID", "scientificName", "catalogNumber", "recordedBy", "recordNumber", "year", "reviewStatus", ...DARWIN_CORE_FIELDS];

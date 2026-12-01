@@ -9,11 +9,15 @@ const result: Result = { point: { lat: -15.93, lng: 35.6 }, radius: 2000, wkt: "
 const standard = toDarwinCore({ result, verbatimLocality: "Mulanje", selectedCountry: "Malawi", point: result.point, radius: 2000, footprintWkt: "", georeferencedDate: "2026-11-30T14:00:00Z" });
 afterEach(() => vi.unstubAllGlobals());
 describe("GBIF batch rules", () => {
-  it("records validity independently from improvement, concatenating only for not valid", () => {
-    expect(decisionStatus(false, false)).toBe("not valid · good as it gets");
-    expect(decisionStatus(false, true)).toBe("not valid · could be improved");
-    expect(decisionStatus(true, true)).toBe("valid");
-    expect(decisionStatus(true, false)).toBe("valid");
+  it("records not valid without a disabled precision choice", () => {
+    expect(decisionStatus(false, false)).toBe("not valid");
+    expect(decisionStatus(false, true)).toBe("not valid");
+  });
+  it("concatenates valid with good as it gets", () => {
+    expect(decisionStatus(true, false)).toBe("valid · good as it gets");
+  });
+  it("concatenates valid with could be improved", () => {
+    expect(decisionStatus(true, true)).toBe("valid · could be improved");
   });
   it("exports decisions for records without coordinates without inventing a point", () => {
     const csv = reviewedBatchCsv([{ occurrence: { key: 1, catalogNumber: "SB-1" }, review: null, status: "not valid · could be improved" }]);

@@ -10,3 +10,6 @@
 - [x] Test flag rules and verify validation/edit/save in the app.
 - [x] Replace batch decisions with validity and improvement choices, including records without coordinates.
 - [x] Split For review and Reviewed tables, persist decisions only on save, and verify the full flow.
+- [x] Separate and colour review choices; enable precision choice only when valid.
+- [x] Expand batch table using tabs and compact species search with adjacent summary, without a country filter or example name.
+- [x] Test updated decisions and verify batch review layout and save flow.
