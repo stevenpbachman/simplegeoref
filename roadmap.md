@@ -16,3 +16,5 @@
 - [x] Default to gazetteer-only on page load, including when an AI key is saved.
 - [x] Automatically load available GBIF results into a scrollable table with reordered fields and clear API-limit notices.
 - [x] Test bulk loading and defaults; verify scrolling and review-save behaviour.
+- [x] Copy Darwin Core field names and values from the single-search result window.
+- [x] Test the copied text and verify the button in the app.

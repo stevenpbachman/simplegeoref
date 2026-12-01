@@ -40,20 +40,26 @@ describe("AI search toggle", () => {
     expect(screen.getByRole("switch", { name: "Use AI" })).not.toBeChecked();
   });
 
-  it("uses only the gazetteer when switched off with a saved key", async () => {
+  it("uses only the gazetteer when AI is off with a saved key, and the model when switched on", async () => {
     const settings = { key: "test-only-key", model: FREE_ROUTER };
     localStorage.setItem(OR_SETTINGS, JSON.stringify(settings));
     renderPage();
     const toggle = screen.getByRole("switch", { name: "Use AI" });
-    await waitFor(() => expect(toggle).toBeChecked());
-    fireEvent.click(toggle);
+    await waitFor(() => expect(toggle).toBeEnabled());
+    expect(toggle).not.toBeChecked();
     fireEvent.change(screen.getByRole("textbox", { name: "Locality" }), { target: { value: "Moshi, Tanzania" } });
     fireEvent.click(screen.getByRole("button", { name: "Find" }));
     await waitFor(() => expect(resolveLocality).toHaveBeenCalledWith("Moshi, Tanzania", null, null, null));
+    await screen.findByRole("alert");
     expect(JSON.parse(localStorage.getItem(OR_SETTINGS) ?? "{}")).toEqual(settings);
-    await waitFor(() => expect(toggle).toBeEnabled());
     fireEvent.click(toggle);
+    expect(toggle).toBeChecked();
     fireEvent.click(screen.getByRole("button", { name: "Find" }));
     await waitFor(() => expect(resolveLocality).toHaveBeenLastCalledWith("Moshi, Tanzania", settings, null, null));
+    await screen.findByRole("alert");
+    fireEvent.click(toggle);
+    expect(toggle).not.toBeChecked();
+    fireEvent.click(screen.getByRole("button", { name: "Find" }));
+    await waitFor(() => expect(resolveLocality).toHaveBeenLastCalledWith("Moshi, Tanzania", null, null, null));
   });
 });

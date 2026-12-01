@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DARWIN_CORE_FIELDS, darwinCoreCsv, standardResultsText, toDarwinCore, type StandardResultInput } from "@/lib/darwin-core";
+import { DARWIN_CORE_FIELDS, csvCell, darwinCoreCsv, dwcClipboardText, dwcValuesLine, standardResultsText, toDarwinCore, type StandardResultInput } from "@/lib/darwin-core";
 import type { Result } from "@/lib/resolve";
 import { attributedResult } from "@/lib/osm";
 
@@ -74,6 +74,19 @@ describe("standard result serialization", () => {
     const csv = darwinCoreCsv(row);
     expect(csv).toContain("'=HYPERLINK");
     expect(csv).not.toContain("'-15.930000");
+  });
+  it("copies field names above values, both comma-separated in Darwin Core order", () => {
+    const row = toDarwinCore(input);
+    const [header, values, ...rest] = dwcClipboardText(row).split("\n");
+    expect(rest).toHaveLength(0);
+    expect(header).toBe(DARWIN_CORE_FIELDS.map(csvCell).join(","));
+    expect(values).toBe(dwcValuesLine(row));
+    expect(values).toContain('"-15.930000","35.600000","WGS84","2000"');
+    expect(values).toContain("Source: OpenStreetMap (ODbL)");
+  });
+  it("keeps commas and quotes inside one quoted value in the copied values line", () => {
+    const [, values] = dwcClipboardText(toDarwinCore({ ...input, verbatimLocality: 'Mulanje, "ridge"' })).split("\n");
+    expect(values).toContain('"Mulanje, ""ridge"""');
   });
   it("clipboard serialization contains the same standard field values", () => {
     const text = standardResultsText(toDarwinCore(input));

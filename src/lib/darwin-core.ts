@@ -61,6 +61,14 @@ export function csvCell(value: string): string {
 export function darwinCoreCsv(row: DarwinCoreRow): string {
   return `${DARWIN_CORE_FIELDS.map(csvCell).join(",")}\r\n${DARWIN_CORE_FIELDS.map((key) => csvCell(row[key])).join(",")}\r\n`;
 }
+/** One comma-separated line of values in Darwin Core field order, for pasting straight into a spreadsheet row. */
+export function dwcValuesLine(row: DarwinCoreRow): string {
+  return DARWIN_CORE_FIELDS.map((key) => csvCell(row[key])).join(",");
+}
+/** Field names on the first line and values on the second, both comma-separated, for pasting into a spreadsheet. */
+export function dwcClipboardText(row: DarwinCoreRow): string {
+  return `${DARWIN_CORE_FIELDS.map(csvCell).join(",")}\n${dwcValuesLine(row)}`;
+}
 export function standardResultsText(row: DarwinCoreRow): string {
   return DARWIN_CORE_FIELDS.map((key) => `${key}: ${row[key]}`).join("\n");
 }

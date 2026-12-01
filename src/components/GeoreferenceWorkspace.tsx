@@ -9,7 +9,7 @@ import { loadOrSettings, saveOrSettings, FREE_ROUTER, type OrSettings } from "@/
 import { resolveLocality, type Result } from "@/lib/resolve";
 import { circleWkt } from "@/lib/georef";
 import { countries, findCountry } from "@/lib/countries";
-import { toDarwinCore } from "@/lib/darwin-core";
+import { dwcClipboardText, toDarwinCore, type DarwinCoreRow } from "@/lib/darwin-core";
 import { GeoreferenceDetails } from "@/components/GeoreferenceDetails";
 import { decisionStatus, hasCoordinates, reviewFlag, withOriginalRemarks, type Occurrence, type ReviewSubmission, type ReviewInitial, type ReviewStatus } from "@/lib/batch";
 import { attributedResult, OSM_ATTRIBUTION, OSM_COPYRIGHT_URL } from "@/lib/osm";
@@ -17,6 +17,8 @@ import { attributedResult, OSM_ATTRIBUTION, OSM_COPYRIGHT_URL } from "@/lib/osm"
 const LocalityMap = lazy(() => import("@/components/LocalityMap"));
 
 function copy(text: string, what: string) { void navigator.clipboard.writeText(attributedResult(text)).then(() => toast.success(`${what} copied`)); }
+// The Darwin Core line already carries provenance in georeferenceSources/remarks, so it is copied unwrapped to stay one pasteable row.
+function copyDwc(row: DarwinCoreRow) { void navigator.clipboard.writeText(dwcClipboardText(row)).then(() => toast.success("Darwin Core row copied")).catch(() => toast.error("Could not copy Darwin Core row")); }
 
 export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, original, savedStatus }: {
   initial?: ReviewInitial; onSave?: (review: ReviewSubmission) => void; onCancel?: () => void; recordLabel?: string; original?: Occurrence; savedStatus?: ReviewStatus;
@@ -90,6 +92,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
   const flag = original && standard ? reviewFlag(original, standard) : null;
   const reviewedStandard = standard && onSave ? { ...standard, georeferenceVerificationStatus: status } : standard;
   const validationMode = !!original && (hasCoordinates(original) || !!initial?.review);
+  const displayStandard = standard ? (original ? withOriginalRemarks(original, reviewedStandard ?? standard) : reviewedStandard) : null;
 
   return (
     <div className="flex min-h-dvh flex-col bg-background md:h-dvh md:overflow-hidden">
@@ -188,7 +191,12 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
               )}
             </div>
 
-            {res && reviewedStandard && <GeoreferenceDetails result={res} country={searchedCountry} standard={original ? withOriginalRemarks(original, reviewedStandard) : reviewedStandard} />}
+            {res && displayStandard && <GeoreferenceDetails result={res} country={searchedCountry} standard={displayStandard} />}
+
+            {!onSave && res && displayStandard && <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-card px-4 py-3">
+              <p className="min-w-0 text-xs text-muted-foreground">Field names on the first line, values on the second, in Darwin Core order.</p>
+              <Button variant="outline" size="sm" className="shrink-0 gap-1.5" onClick={() => copyDwc(displayStandard)}><Copy className="h-3.5 w-3.5" />Copy DwC</Button>
+            </div>}
 
           </section>
 
