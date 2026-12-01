@@ -107,6 +107,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
           </div>
           <div className="flex shrink-0 flex-wrap items-center gap-3">
              {!onSave && <Button asChild variant="outline" size="sm"><Link to="/batch"><Layers />Batch</Link></Button>}
+             {!onSave && <Button asChild variant="ghost" size="sm"><Link to="/about">About</Link></Button>}
              <span className="hidden text-xs text-muted-foreground md:inline">{useAi ? `AI: ${ai.model}` : "AI off — gazetteer only"}</span>
              <label className="flex items-center gap-2 text-sm font-medium" title={ai.key ? "Use AI for locality searches" : "Add an OpenRouter key in AI settings to enable AI"}>
                <Switch aria-label="Use AI" checked={useAi} disabled={!ai.key || busy} onCheckedChange={setAiEnabled} />AI
