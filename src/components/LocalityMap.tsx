@@ -68,7 +68,7 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
 
   useEffect(() => {
     if (!el.current || map.current) return;
-    const m = L.map(el.current, { worldCopyJump: true }).setView([10, 20], 2);
+    const m = L.map(el.current, { worldCopyJump: true, scrollWheelZoom: "center" }).setView([10, 20], 2);
     map.current = m;
     const updateCentre = () => { const p = m.getCenter(); setCentre({ lat: p.lat, lng: p.wrap().lng }); };
     m.on("move", updateCentre);
@@ -97,6 +97,11 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
     ro.observe(el.current);
     return () => { ro.disconnect(); m.remove(); map.current = null; };
   }, []);
+
+  // Keep Leaflet's own container classes intact when measurement mode changes.
+  useEffect(() => {
+    map.current?.getContainer().classList.toggle("map-measuring", measuring);
+  }, [measuring]);
 
   useEffect(() => {
     const g = measureLayer.current;
@@ -160,7 +165,7 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
   }, [fitKey, point, radius, area]);
 
   return <>
-    <div ref={el} className={`h-full w-full ${measuring ? "map-measuring" : ""}`} aria-label="Map" />
+    <div ref={el} className="h-full w-full" aria-label="Map" />
     <div className="map-centre-crosshair" aria-label="Map centre crosshair" />
     <output aria-label="Map centre coordinates" className="pointer-events-none absolute left-1/2 top-1/2 z-[600] mt-5 max-w-full -translate-x-1/2 whitespace-nowrap rounded border border-border bg-card/95 px-1.5 py-0.5 font-mono text-[10px] text-foreground">{centre.lat.toFixed(6)}, {centre.lng.toFixed(6)}</output>
     <div ref={searchControl} className="absolute left-14 right-14 top-3 z-[1000] max-w-80">

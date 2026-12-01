@@ -150,6 +150,9 @@
   --sidebar-ring: oklch(0.551 0.027 264.364);
 }
 
+/* Leaflet's unlayered control styles must be overridden outside Tailwind layers. */
+.leaflet-container .leaflet-top.leaflet-right { z-index: 1100; }
+
 @layer base {
   .leaflet-container .leaflet-control-attribution { font-size: 10px; line-height: 14px; }
   .map-centre-crosshair {

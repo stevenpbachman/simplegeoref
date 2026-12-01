@@ -1,4 +1,5 @@
 # Tasks
+- [x] Preserve map layer switching during measurement and centre wheel zoom; test both map fixes.
 - [x] Add explicit map gazetteer search without changing the georeference.
 - [x] Add a centre crosshair and verify map navigation and search safeguards.
 - [x] Add GBIF species search and sortable, paged occurrence table on a new batch page.
