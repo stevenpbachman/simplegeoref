@@ -137,7 +137,7 @@ export function searchSpecies(name: string): Promise<Species[]> {
 }
 export type OccurrencePage = { count: number; endOfRecords: boolean; results: Occurrence[] };
 export const OCCURRENCE_PAGE_SIZE = 300;
-export const GBIF_SEARCH_LIMIT = 100000;
+export const GBIF_SEARCH_LIMIT = 1000;
 export function searchOccurrences(key: number, offset: number, country: string, signal?: AbortSignal): Promise<OccurrencePage> {
   const params = new URLSearchParams({ taxonKey: String(key), offset: String(offset), limit: String(Math.min(OCCURRENCE_PAGE_SIZE, GBIF_SEARCH_LIMIT - offset)) });
   if (country) params.set("country", country.toUpperCase());

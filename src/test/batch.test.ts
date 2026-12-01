@@ -88,18 +88,19 @@ describe("GBIF batch rules", () => {
     expect(fetcher).toHaveBeenCalledTimes(3);
     expect(progress.mock.calls.map(([page]) => page.results.length)).toEqual([300, 600, 650]);
   });
-  it("keeps totals honest when GBIF exceeds its 100,000-record direct-search limit", async () => {
+  it("caps batch loading at 1,000 records while preserving the full GBIF total", async () => {
     const fetcher = vi.fn().mockImplementation(async (url: string) => {
       const params = new URL(url).searchParams;
       const offset = Number(params.get("offset"));
-      return { ok: true, json: async () => ({ count: 100001, endOfRecords: false, results: Array.from({ length: Number(params.get("limit")) }, (_, i) => ({ key: offset + i })) }) };
+      return { ok: true, json: async () => ({ count: 8514, endOfRecords: false, results: Array.from({ length: Number(params.get("limit")) }, (_, i) => ({ key: offset + i })) }) };
     });
     vi.stubGlobal("fetch", fetcher);
     const all = await searchAllOccurrences(1, () => {});
-    expect(all.results).toHaveLength(100000);
-    expect(all.count).toBe(100001);
+    expect(all.results).toHaveLength(1000);
+    expect(all.count).toBe(8514);
     expect(all.endOfRecords).toBe(false);
-    expect(fetcher).toHaveBeenLastCalledWith("https://api.gbif.org/v1/occurrence/search?taxonKey=1&offset=99900&limit=100", {});
+    expect(fetcher).toHaveBeenCalledTimes(4);
+    expect(fetcher).toHaveBeenLastCalledWith("https://api.gbif.org/v1/occurrence/search?taxonKey=1&offset=900&limit=100", {});
   });
   it("stops automatic GBIF loading when cancelled", async () => {
     const controller = new AbortController();

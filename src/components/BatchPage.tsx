@@ -90,7 +90,7 @@ export function BatchPage() {
       }, controller.signal);
       setComplete(page.endOfRecords);
       if (!page.endOfRecords) setError(page.count > GBIF_SEARCH_LIMIT
-        ? `GBIF direct searches are limited to ${GBIF_SEARCH_LIMIT.toLocaleString()} records. This table contains ${page.results.length.toLocaleString()} of ${page.count.toLocaleString()}; a GBIF download is needed for the complete dataset.`
+        ? `Batch loading is capped at ${GBIF_SEARCH_LIMIT.toLocaleString()} records for now. This table contains ${page.results.length.toLocaleString()} of ${page.count.toLocaleString()} GBIF matches.`
         : "GBIF stopped returning records before the full total was reached. The table is incomplete.");
     } catch (e) {
       setError(controller.signal.aborted ? "Loading stopped. The table contains only the records loaded so far." : "Loading incomplete. " + (e instanceof Error ? e.message : "Could not load GBIF occurrences."));
