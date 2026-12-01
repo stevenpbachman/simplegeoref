@@ -8,6 +8,8 @@ import type { LatLng } from "@/lib/georef";
 import { decodeTerrarium, inBand } from "@/lib/elevation";
 import type { Candidate } from "@/lib/resolve";
 import { OSM_ATTRIBUTION_HTML } from "@/lib/osm";
+import type { Country } from "@/lib/countries";
+import { MapPlaceSearch } from "@/components/MapPlaceSearch";
 
 // Elevation band overlay from Georef Related: shades terrain inside [min, max] metres.
 function makeBandLayer(min: number, max: number) {
@@ -42,13 +44,16 @@ function wktToLatLngs(wkt: string): L.LatLngExpression[][][] | null {
   return out.some((p) => p.length) ? out : null;
 }
 
-export default function LocalityMap({ point, radius, area, candidates, band, onMove, onRadius, fitKey }: {
+export default function LocalityMap({ point, radius, area, candidates, band, onMove, onRadius, fitKey, country = null }: {
   point: { lat: number; lng: number } | null; radius: number | null; area: string | null; candidates: Candidate[];
   band: { on: boolean; min: number; max: number }; fitKey: string;
   onMove: (lat: number, lng: number) => void; onRadius: (m: number) => void;
+  country?: Country | null;
 }) {
   const el = useRef<HTMLDivElement>(null);
   const map = useRef<L.Map | null>(null);
+  const searchControl = useRef<HTMLDivElement>(null);
+  const [centre, setCentre] = useState<LatLng>({ lat: 10, lng: 20 });
   const fitted = useRef("");
   const layer = useRef<L.LayerGroup | null>(null);
   const bandLayer = useRef<L.GridLayer | null>(null);
@@ -65,6 +70,12 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
     if (!el.current || map.current) return;
     const m = L.map(el.current, { worldCopyJump: true }).setView([10, 20], 2);
     map.current = m;
+    const updateCentre = () => { const p = m.getCenter(); setCentre({ lat: p.lat, lng: p.wrap().lng }); };
+    m.on("move", updateCentre);
+    if (searchControl.current) {
+      L.DomEvent.disableClickPropagation(searchControl.current);
+      L.DomEvent.disableScrollPropagation(searchControl.current);
+    }
     fitted.current = "";
     // Gazetteer provenance stays visible even on Satellite or Topographic.
     m.attributionControl.addAttribution(OSM_ATTRIBUTION_HTML);
@@ -150,7 +161,19 @@ export default function LocalityMap({ point, radius, area, candidates, band, onM
 
   return <>
     <div ref={el} className={`h-full w-full ${measuring ? "map-measuring" : ""}`} aria-label="Map" />
-    <div className="absolute left-14 right-14 top-3 z-[1000] flex w-fit max-w-[calc(100%-7rem)] flex-wrap items-center gap-1 rounded-md border border-border bg-card/95 p-1 shadow-sm" role="group" aria-label="Distance tool">
+    <div className="map-centre-crosshair" aria-label="Map centre crosshair" />
+    <output aria-label="Map centre coordinates" className="pointer-events-none absolute left-1/2 top-1/2 z-[600] mt-5 max-w-full -translate-x-1/2 whitespace-nowrap rounded border border-border bg-card/95 px-1.5 py-0.5 font-mono text-[10px] text-foreground">{centre.lat.toFixed(6)}, {centre.lng.toFixed(6)}</output>
+    <div ref={searchControl} className="absolute left-14 right-14 top-14 z-[1000] max-w-80">
+      <MapPlaceSearch country={country} onSelect={(candidate) => {
+        const m = map.current;
+        if (!m) return;
+        if (candidate.bbox) {
+          const [south, north, west, east] = candidate.bbox;
+          m.fitBounds([[south, west], [north, east]], { maxZoom: 14 });
+        } else m.setView([candidate.lat, candidate.lng], 14);
+      }} />
+    </div>
+    <div className="absolute bottom-24 left-3 right-3 z-[1000] flex w-fit max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-1 rounded-md border border-border bg-card/95 p-1 shadow-sm" role="group" aria-label="Distance tool">
       <Button size="icon" variant={measuring ? "default" : "ghost"} aria-label="Measure distance" aria-pressed={measuring} title="Measure distance" onClick={() => setMeasuring(!measuring)}><Ruler /></Button>
       {(measuring || measurePoints.length > 0) && <>
         <output className="px-1 font-mono text-xs tabular-nums" data-testid="measured-distance">{measurement}</output>

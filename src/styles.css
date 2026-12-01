@@ -148,6 +148,18 @@
 }
 
 @layer base {
+  .leaflet-container .leaflet-control-attribution { font-size: 10px; line-height: 14px; }
+  .map-centre-crosshair {
+    position: absolute; top: 50%; left: 50%; z-index: 600;
+    width: 25px; height: 25px; transform: translate(-50%, -50%);
+    pointer-events: none;
+    filter: drop-shadow(0 0 1px var(--card)) drop-shadow(0 0 2px var(--card));
+  }
+  .map-centre-crosshair::before, .map-centre-crosshair::after {
+    content: ""; position: absolute; background: var(--foreground);
+  }
+  .map-centre-crosshair::before { width: 25px; height: 2px; top: 11px; left: 0; }
+  .map-centre-crosshair::after { width: 2px; height: 25px; top: 0; left: 11px; }
   .map-measuring, .map-measuring .leaflet-interactive { cursor: crosshair; }
   .georef-point {
     width: 18px; height: 18px; border-radius: 50%;

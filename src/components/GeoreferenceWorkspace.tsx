@@ -188,12 +188,12 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
           </section>
 
           <section aria-label="Locality map" className="relative isolate z-0 order-1 h-[55dvh] min-h-64 overflow-hidden rounded-lg border border-border md:order-2 md:h-full md:min-h-0">
-            <label className="absolute bottom-7 left-3 z-[1000] flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-md border border-border bg-card/95 px-3 py-1.5 text-xs font-medium shadow-sm">
+            <label className="absolute bottom-12 left-3 z-[1000] flex max-w-[calc(100%-1.5rem)] flex-wrap items-center gap-2 rounded-md border border-border bg-card/95 px-3 py-1.5 text-xs font-medium shadow-sm">
               <input type="checkbox" checked={band.on} onChange={(e) => setBand({ ...band, on: e.target.checked })} />Elevation band {band.min}–{band.max} m
             </label>
             <ClientOnly fallback={<div className="h-full w-full bg-muted" />}>
               <Suspense fallback={<div className="h-full w-full bg-muted" />}>
-                <LocalityMap point={point} radius={radius} area={mode === "area" ? res?.areaWkt ?? null : null} candidates={res?.candidates ?? []} band={band} fitKey={fitKey}
+                <LocalityMap point={point} radius={radius} area={mode === "area" ? res?.areaWkt ?? null : null} candidates={res?.candidates ?? []} band={band} fitKey={fitKey} country={findCountry(countryInput)}
                   onMove={(lat, lng) => { setPoint({ lat, lng }); if (mode === "area") setMode("circle"); }} onRadius={(m) => { setRadius(m); if (mode === "area") setMode("circle"); }} />
               </Suspense>
             </ClientOnly>

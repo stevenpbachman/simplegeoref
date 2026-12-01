@@ -36,6 +36,7 @@ use the editor.
 - Leaflet map (`src/components/LocalityMap.tsx`) is loaded with React.lazy behind ClientOnly — Leaflet touches window at import.
 - Country autocomplete uses a local ISO country list; pass the selection to every gazetteer query and both AI prompts so fallbacks cannot escape the country constraint.
 - Map measurements keep a separate path and use the existing great-circle maths with display-only unit conversion so measuring never moves the georeferenced point.
+- Map place search reuses the safeguarded gazetteer only on explicit submission, inherits the workspace country, and changes only the map view; the crosshair reports the map centre — navigation must not edit specimen coordinates or review flags.
 - Desktop results scroll independently beside a viewport-filling map so long explanations do not push the map off screen.
 - Browser searches use a CSRF-protected app-internal POST server function and shared server-only cache/throttle orchestration; never import OpenRouter server-side — keeps georeferencing user-triggered and model keys off servers.
 - Gazetteer system tables have service-role-only access; validate web queries before server-managed cache/log writes and never expose logs — visitors cannot modify application data.
