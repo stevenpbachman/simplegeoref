@@ -27,6 +27,16 @@ export type ReviewInitial = {
   review?: Review; autoFind: boolean; aiEnabled?: boolean;
 };
 export const BATCH_REVIEWS_KEY = "simplegeoref:gbif-reviews:v1";
+export type ReviewStatus = "valid" | "not valid · good as it gets" | "not valid · could be improved";
+export type ReviewSubmission = { review: Review | null; status: ReviewStatus };
+export type SavedBatchReview = ReviewSubmission & { occurrence: Occurrence; taxonKey?: number };
+export function decisionStatus(valid: boolean, couldBeImproved: boolean): ReviewStatus {
+  return valid ? "valid" : couldBeImproved ? "not valid · could be improved" : "not valid · good as it gets";
+}
+export function reviewedBatchCsv(rows: SavedBatchReview[]): string {
+  const fields = ["gbifID", "occurrenceID", "scientificName", "catalogNumber", "recordedBy", "recordNumber", "year", "reviewStatus", ...DARWIN_CORE_FIELDS];
+  return [fields.map(csvCell).join(","), ...rows.map(({ occurrence, review, status }) => [String(occurrence.key), occurrence.occurrenceID ?? "", occurrence.scientificName ?? "", occurrence.catalogNumber ?? "", occurrence.recordedBy ?? "", occurrence.recordNumber ?? "", occurrenceYear(occurrence), status, ...DARWIN_CORE_FIELDS.map((key) => review?.standard[key] ?? (occurrence[key] === undefined ? "" : String(occurrence[key])))].map(csvCell).join(","))].join("\r\n") + "\r\n";
+}
 export function occurrenceLocality(row: Occurrence): string {
   return row.verbatimLocality?.trim() || row.locality?.trim() || "";
 }

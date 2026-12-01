@@ -8,3 +8,5 @@
 - [x] Expand specimen and complete georeference table/CSV fields.
 - [x] Add existing-coordinate validation and save first_georef, validated, georef_edited or can_be_improved flags.
 - [x] Test flag rules and verify validation/edit/save in the app.
+- [x] Replace batch decisions with validity and improvement choices, including records without coordinates.
+- [x] Split For review and Reviewed tables, persist decisions only on save, and verify the full flow.

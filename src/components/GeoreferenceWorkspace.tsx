@@ -11,15 +11,15 @@ import { circleWkt } from "@/lib/georef";
 import { countries, findCountry } from "@/lib/countries";
 import { toDarwinCore } from "@/lib/darwin-core";
 import { GeoreferenceDetails } from "@/components/GeoreferenceDetails";
-import { hasCoordinates, reviewFlag, withOriginalRemarks, type Occurrence, type Review, type ReviewInitial } from "@/lib/batch";
+import { decisionStatus, hasCoordinates, reviewFlag, withOriginalRemarks, type Occurrence, type ReviewSubmission, type ReviewInitial, type ReviewStatus } from "@/lib/batch";
 import { attributedResult, OSM_ATTRIBUTION, OSM_COPYRIGHT_URL } from "@/lib/osm";
 
 const LocalityMap = lazy(() => import("@/components/LocalityMap"));
 
 function copy(text: string, what: string) { void navigator.clipboard.writeText(attributedResult(text)).then(() => toast.success(`${what} copied`)); }
 
-export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, original }: {
-  initial?: ReviewInitial; onSave?: (review: Review) => void; onCancel?: () => void; recordLabel?: string; original?: Occurrence;
+export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, original, savedStatus }: {
+  initial?: ReviewInitial; onSave?: (review: ReviewSubmission) => void; onCancel?: () => void; recordLabel?: string; original?: Occurrence; savedStatus?: ReviewStatus;
 }) {
   const [q, setQ] = useState(initial?.locality ?? "");
   const [countryInput, setCountryInput] = useState(initial?.country ?? "");
@@ -38,7 +38,8 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
   const useAi = aiEnabled && !!ai.key;
   const [fitKey, setFitKey] = useState(initial?.review ? "saved-review" : "");
   const [settingsReady, setSettingsReady] = useState(false);
-  const [canBeImproved, setCanBeImproved] = useState(initial?.review?.flag === "can_be_improved");
+  const [valid, setValid] = useState(savedStatus === "valid");
+  const [couldBeImproved, setCouldBeImproved] = useState(savedStatus === "not valid · could be improved");
   const autoStarted = useRef(false);
   const requestActive = useRef(false);
   useEffect(() => { setAi(loadOrSettings()); setSettingsReady(true); }, []);
@@ -85,8 +86,9 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
     maximumElevationInMeters: bandChanged ? band.on ? String(Math.max(band.min, band.max)) : "" : baseline.standard.maximumElevationInMeters,
     footprintWKT: wkt, footprintSRS: wkt === baseline.standard.footprintWKT ? baseline.standard.footprintSRS : wkt ? "EPSG:4326" : "",
   } : toDarwinCore({ result: { ...res, parsed: { ...res.parsed, elevation: band.on ? { min: band.min, max: band.max } : null } }, verbatimLocality: searchedLocality, selectedCountry: searchedCountry, point, radius, footprintWkt: wkt, georeferencedDate }) : null;
-  const flag = original && standard ? reviewFlag(original, standard, canBeImproved) : null;
-  const reviewedStandard = standard && flag ? { ...standard, georeferenceVerificationStatus: flag === "validated" ? "validated" : "unverified" } : standard;
+  const status = decisionStatus(valid, couldBeImproved);
+  const flag = original && standard ? reviewFlag(original, standard) : null;
+  const reviewedStandard = standard && onSave ? { ...standard, georeferenceVerificationStatus: status } : standard;
   const validationMode = !!original && (hasCoordinates(original) || !!initial?.review);
 
   return (
@@ -113,9 +115,10 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
 
       {onSave && <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border px-4 py-2">
         <div className="flex min-w-0 basis-full items-center gap-2 sm:basis-0 sm:flex-1"><Button variant="ghost" size="sm" className="shrink-0" onClick={onCancel}><ArrowLeft />Table</Button><span className="truncate text-sm font-medium">{recordLabel}</span></div>
-        <span className="text-xs font-medium text-muted-foreground">{validationMode ? "Validate georeference" : "Find georeference"}{flag ? ` · ${flag}` : ""}</span>
-        <label className="flex items-center gap-2 text-sm"><Switch aria-label="Can be improved" checked={canBeImproved} onCheckedChange={setCanBeImproved} disabled={busy} />Can be improved</label>
-        <Button size="sm" disabled={busy || !reviewedStandard || !res || !point} onClick={() => { if (reviewedStandard && res && point && flag) onSave({ standard: { ...reviewedStandard, georeferenceRemarks: originalCoordinates ? `${original?.georeferenceRemarks ?? ""}${original?.georeferenceRemarks ? " " : ""}Review flag: ${flag}.` : `${reviewedStandard.georeferenceRemarks} Review flag: ${flag}.` }, result: res, point, radius, mode, band, flag }); }}><Save />Save & return</Button>
+        <span className="text-xs font-medium text-muted-foreground">{validationMode ? "Validate georeference" : "Find georeference"}</span>
+        <label className="flex items-center gap-2 text-sm"><span className={!valid ? "font-semibold" : "text-muted-foreground"}>Not valid</span><Switch aria-label="Valid" checked={valid} onCheckedChange={setValid} disabled={busy} /><span className={valid ? "font-semibold" : "text-muted-foreground"}>Valid</span></label>
+        <label className={`flex flex-wrap items-center gap-2 text-sm ${valid ? "text-muted-foreground" : ""}`}><span className={!couldBeImproved && !valid ? "font-semibold" : ""}>Good as it gets</span><Switch aria-label="Could be improved" checked={couldBeImproved} onCheckedChange={setCouldBeImproved} disabled={busy || valid} /><span className={couldBeImproved && !valid ? "font-semibold" : ""}>Could be improved</span></label>
+        <Button size="sm" disabled={busy} onClick={() => onSave({ status, review: reviewedStandard && res && point && flag ? { standard: { ...reviewedStandard, georeferenceRemarks: `${originalCoordinates ? original?.georeferenceRemarks ?? "" : reviewedStandard.georeferenceRemarks} Review status: ${status}.`.trim() }, result: res, point, radius, mode, band, flag } : null })}><Save />Save & return</Button>
       </div>}
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3 md:min-h-0">
         <form onSubmit={(e) => { e.preventDefault(); void run(q); }} className="flex shrink-0 flex-wrap gap-2">

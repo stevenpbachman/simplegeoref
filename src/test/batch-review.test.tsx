@@ -42,9 +42,9 @@ describe("GBIF review flow", () => {
     expect(within(row).getByText("1234", { exact: true })).toBeInTheDocument();
     expect(row.textContent).toContain("New decimalLatitude: -15.930000.");
     const stored = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}");
-    expect(stored["123"].standard.coordinateUncertaintyInMeters).toBe("1234");
-    expect(stored["123"].standard.minimumElevationInMeters).toBe("850");
-    expect(stored["123"].flag).toBe("first_georef");
+    expect(stored["123"].review.standard.coordinateUncertaintyInMeters).toBe("1234");
+    expect(stored["123"].review.standard.minimumElevationInMeters).toBe("850");
+    expect(stored["123"].review.flag).toBe("first_georef");
     expect(original.decimalLatitude).toBeUndefined();
     fireEvent.click(edit);
     await waitFor(() => expect(screen.getByRole("spinbutton", { name: "Uncertainty radius (m)" })).toHaveValue(1234));
@@ -60,15 +60,16 @@ describe("GBIF review flow", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: "Save & return" })).toBeEnabled());
     expect(resolveLocality).not.toHaveBeenCalled();
   }
-  it("saves untouched existing coordinates as validated without a lookup or fabricated fields", async () => {
+  it("defaults to not valid and good as it gets without a lookup or fabricated fields", async () => {
     await openValidation();
     expect(screen.getByRole("spinbutton", { name: "Uncertainty radius (m)" })).toHaveValue(400);
     fireEvent.click(screen.getByRole("button", { name: "Save & return" }));
     await screen.findByRole("button", { name: "Validate K-456" });
-    const saved = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")["123"];
+    const decision = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")["123"];
+    const saved = decision.review;
     expect(saved.point).toEqual({ lat: -15.9, lng: 35.6 });
-    expect(saved.flag).toBe("validated");
-    expect(saved.standard.georeferenceVerificationStatus).toBe("validated");
+    expect(decision.status).toBe("not valid · good as it gets");
+    expect(saved.standard.georeferenceVerificationStatus).toBe("not valid · good as it gets");
     expect(saved.standard.georeferenceSources).toBe("");
     expect(saved.standard.footprintWKT).toBe("");
   });
@@ -77,18 +78,20 @@ describe("GBIF review flow", () => {
     fireEvent.change(screen.getByRole("spinbutton", { name: "Uncertainty radius (m)" }), { target: { value: "200" } });
     fireEvent.click(screen.getByRole("button", { name: "Save & return" }));
     await screen.findByRole("button", { name: "Validate K-456" });
-    const saved = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")["123"];
+    const decision = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")["123"];
+    const saved = decision.review;
     expect(saved.flag).toBe("georef_edited");
     expect(saved.standard.coordinateUncertaintyInMeters).toBe("200");
     expect(saved.standard.georeferenceRemarks).toContain("Changed coordinateUncertaintyInMeters: 400 → 200.");
   });
-  it("saves an improvable georeference as can_be_improved", async () => {
+  it("concatenates not valid and could be improved on save", async () => {
     await openValidation();
-    fireEvent.click(screen.getByRole("switch", { name: "Can be improved" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Could be improved" }));
     fireEvent.click(screen.getByRole("button", { name: "Save & return" }));
     await screen.findByRole("button", { name: "Validate K-456" });
-    const saved = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")["123"];
-    expect(saved.flag).toBe("can_be_improved");
+    const decision = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")["123"];
+    const saved = decision.review;
+    expect(decision.status).toBe("not valid · could be improved");
     expect(saved.point).toEqual({ lat: -15.9, lng: 35.6 });
   });
   it("saves the selected existing WKT footprint without altering it", async () => {
@@ -96,9 +99,56 @@ describe("GBIF review flow", () => {
     await openValidation({ footprintWKT: wkt, footprintSRS: "EPSG:4326" });
     fireEvent.click(screen.getByRole("button", { name: "Save & return" }));
     await screen.findByRole("button", { name: "Validate K-456" });
-    const saved = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")["123"];
+    const decision = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")["123"];
+    const saved = decision.review;
     expect(saved.standard.footprintWKT).toBe(wkt);
     expect(saved.mode).toBe("area");
-    expect(saved.flag).toBe("validated");
+    expect(decision.status).toBe("not valid · good as it gets");
   });
+  it("enables the improvement choice only when not valid and saves valid explicitly", async () => {
+    await openValidation();
+    expect(screen.getByRole("switch", { name: "Valid" })).not.toBeChecked();
+    expect(screen.getByRole("switch", { name: "Could be improved" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("switch", { name: "Could be improved" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Valid" }));
+    expect(screen.getByRole("switch", { name: "Could be improved" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Save & return" }));
+    const reviewed = await screen.findByRole("table", { name: "Reviewed" });
+    expect(within(reviewed).getByRole("button", { name: "Validate K-456" })).toBeInTheDocument();
+    expect(within(screen.getByRole("table", { name: "For review" })).queryByRole("button", { name: "Validate K-456" })).toBeNull();
+    expect(JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")["123"].status).toBe("valid");
+  });
+  it("leaves a record unreviewed when returning with the arrow", async () => {
+    await openValidation();
+    fireEvent.click(screen.getByRole("switch", { name: "Valid" }));
+    fireEvent.click(screen.getByRole("button", { name: "Table" }));
+    expect(within(screen.getByRole("table", { name: "For review" })).getByRole("button", { name: "Validate K-456" })).toBeInTheDocument();
+    expect(localStorage.getItem(BATCH_REVIEWS_KEY)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Validate K-456" }));
+    expect(screen.getByRole("switch", { name: "Valid" })).not.toBeChecked();
+  });
+  it("saves a decision and moves a record without coordinates even if lookup fails", async () => {
+    vi.mocked(searchSpecies).mockResolvedValue([{ key: 2891772, scientificName: "Impatiens walleriana" }]);
+    vi.mocked(searchOccurrences).mockResolvedValue({ count: 1, endOfRecords: true, results: [original] });
+    vi.mocked(resolveLocality).mockRejectedValue(new Error("No match"));
+    render(<BatchPage />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Species name" }), { target: { value: "Impatiens walleriana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search GBIF" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Find K-456" }));
+    await screen.findByRole("alert");
+    expect(screen.getByRole("switch", { name: "Valid" })).not.toBeChecked();
+    fireEvent.click(screen.getByRole("switch", { name: "Could be improved" }));
+    fireEvent.click(screen.getByRole("button", { name: "Save & return" }));
+    expect(within(await screen.findByRole("table", { name: "Reviewed" })).getByRole("button", { name: "Find K-456" })).toBeInTheDocument();
+    const saved = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")["123"];
+    expect(saved.status).toBe("not valid · could be improved");
+    expect(saved.review).toBeNull();
+    expect(saved.occurrence.decimalLatitude).toBeUndefined();
+    cleanup();
+    render(<BatchPage />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Species name" }), { target: { value: "Impatiens walleriana" } });
+    fireEvent.click(screen.getByRole("button", { name: "Search GBIF" }));
+    expect(within(await screen.findByRole("table", { name: "Reviewed" })).getByRole("button", { name: "Find K-456" })).toBeInTheDocument();
+  });
+
 });

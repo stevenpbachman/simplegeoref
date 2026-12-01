@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { occurrenceElevation, occurrenceInitial, occurrenceYear, hasCoordinates, originalReview, reviewFlag, withOriginalRemarks, searchOccurrences, searchSpecies, batchCsv, type Occurrence, type Review } from "@/lib/batch";
+import { decisionStatus, reviewedBatchCsv, occurrenceElevation, occurrenceInitial, occurrenceYear, hasCoordinates, originalReview, reviewFlag, withOriginalRemarks, searchOccurrences, searchSpecies, batchCsv, type Occurrence, type Review } from "@/lib/batch";
 import { toDarwinCore } from "@/lib/darwin-core";
 import type { Result } from "@/lib/resolve";
 
@@ -9,6 +9,21 @@ const result: Result = { point: { lat: -15.93, lng: 35.6 }, radius: 2000, wkt: "
 const standard = toDarwinCore({ result, verbatimLocality: "Mulanje", selectedCountry: "Malawi", point: result.point, radius: 2000, footprintWkt: "", georeferencedDate: "2026-11-30T14:00:00Z" });
 afterEach(() => vi.unstubAllGlobals());
 describe("GBIF batch rules", () => {
+  it("records validity independently from improvement, concatenating only for not valid", () => {
+    expect(decisionStatus(false, false)).toBe("not valid · good as it gets");
+    expect(decisionStatus(false, true)).toBe("not valid · could be improved");
+    expect(decisionStatus(true, true)).toBe("valid");
+    expect(decisionStatus(true, false)).toBe("valid");
+  });
+  it("exports decisions for records without coordinates without inventing a point", () => {
+    const csv = reviewedBatchCsv([{ occurrence: { key: 1, catalogNumber: "SB-1" }, review: null, status: "not valid · could be improved" }]);
+    expect(csv).toContain('"reviewStatus"');
+    expect(csv).toContain('"not valid · could be improved"');
+    const fields = csv.split("\r\n")[0]?.split(",");
+    const values = csv.split("\r\n")[1]?.split(",");
+    expect(values?.[fields?.indexOf('"decimalLatitude"') ?? -1]).toBe('""');
+    expect(values?.[fields?.indexOf('"decimalLongitude"') ?? -1]).toBe('""');
+  });
   it("prefills the original locality, country and elevation", () => {
     expect(occurrenceInitial(original)).toMatchObject({ locality: "Mulanje", country: "Malawi", elevation: { min: 1500, max: 1800 }, autoFind: false, review: { point: { lat: -15.9, lng: 35.6 }, radius: 400 } });
   });

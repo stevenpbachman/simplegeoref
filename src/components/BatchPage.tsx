@@ -10,7 +10,7 @@ import { GeoreferenceWorkspace } from "./GeoreferenceWorkspace";
 import { countries, findCountry } from "@/lib/countries";
 import { downloadCsv } from "@/lib/download";
 import { DARWIN_CORE_FIELDS } from "@/lib/darwin-core";
-import { BATCH_REVIEWS_KEY, OCCURRENCE_PAGE_SIZE, batchCsv, hasCoordinates, occurrenceElevation, occurrenceInitial, occurrenceLocality, occurrenceYear, searchOccurrences, searchSpecies, withOriginalRemarks, type Occurrence, type Review, type Species } from "@/lib/batch";
+import { BATCH_REVIEWS_KEY, OCCURRENCE_PAGE_SIZE, reviewedBatchCsv, hasCoordinates, occurrenceElevation, occurrenceInitial, occurrenceLocality, occurrenceYear, searchOccurrences, searchSpecies, withOriginalRemarks, type Occurrence, type Review, type ReviewSubmission, type SavedBatchReview, type Species } from "@/lib/batch";
 
 type Column = { key: string; label: string; value: (row: Occurrence, review?: Review) => string | number };
 const columns: Column[] = [
@@ -23,15 +23,14 @@ const columns: Column[] = [
   { key: "stateProvince", label: "State / province", value: (r) => r.stateProvince ?? "" },
   { key: "county", label: "County / municipality", value: (r) => [r.county, r.municipality].filter(Boolean).join(", ") },
   { key: "elevation", label: "Elevation (m)", value: (r, s) => { const e = occurrenceElevation(r); return s ? [s.standard.minimumElevationInMeters, s.standard.maximumElevationInMeters].filter(Boolean).join("–") : e ? `${e.min}–${e.max}` : r.verbatimElevation ?? ""; } },
-  { key: "latitude", label: "Latitude", value: (r, s) => s ? Number(s.standard.decimalLatitude) : r.decimalLatitude ?? "" },
-  { key: "longitude", label: "Longitude", value: (r, s) => s ? Number(s.standard.decimalLongitude) : r.decimalLongitude ?? "" },
+  { key: "latitude", label: "Latitude", value: (r, s) => s ? s.standard.decimalLatitude === "" ? "" : Number(s.standard.decimalLatitude) : r.decimalLatitude ?? "" },
+  { key: "longitude", label: "Longitude", value: (r, s) => s ? s.standard.decimalLongitude === "" ? "" : Number(s.standard.decimalLongitude) : r.decimalLongitude ?? "" },
   { key: "uncertainty", label: "Uncertainty (m)", value: (r, s) => s ? s.radius ?? "" : r.coordinateUncertaintyInMeters ?? "" },
   { key: "institution", label: "Institution", value: (r) => r.institutionCode ?? "" },
   { key: "date", label: "Date", value: (r) => r.eventDate?.split("T")[0] ?? "" },
   { key: "basis", label: "Record type", value: (r) => r.basisOfRecord?.replaceAll("_", " ") ?? "" },
   { key: "remarks", label: "GeoRef remarks", value: (r, s) => s?.standard.georeferenceRemarks ?? r.georeferenceRemarks ?? "" },
   ...DARWIN_CORE_FIELDS.filter((field) => !["verbatimLocality", "country", "decimalLatitude", "decimalLongitude", "coordinateUncertaintyInMeters", "minimumElevationInMeters", "maximumElevationInMeters", "georeferenceRemarks"].includes(field)).map((field): Column => ({ key: `dwc-${field}`, label: field, value: (r, s) => s ? s.standard[field] ?? "" : r[field] ?? "" })),
-  { key: "status", label: "Review flag", value: (_, s) => s?.flag ?? (s ? "Saved" : "Not reviewed") },
 ];
 
 export function BatchPage() {
@@ -50,7 +49,7 @@ export function BatchPage() {
   const [active, setActive] = useState<Occurrence | null>(null);
   const table = useRef<HTMLDivElement>(null);
   const tableScroll = useRef({ top: 0, left: 0 });
-  const [reviews, setReviews] = useState<Record<string, Review>>({});
+  const [reviews, setReviews] = useState<Record<string, SavedBatchReview>>({});
   const [sort, setSort] = useState({ key: "locality", direction: 1 });
   const [ai, setAi] = useState<OrSettings>({ key: "", model: FREE_ROUTER });
   const [aiEnabled, setAiEnabled] = useState(true);
@@ -65,8 +64,16 @@ export function BatchPage() {
     try {
       const stored: unknown = JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}");
       if (stored && typeof stored === "object" && !Array.isArray(stored)) {
-        const valid = Object.fromEntries(Object.entries(stored).filter(([, v]) => v && typeof v === "object" && "standard" in v && "result" in v && "point" in v));
-        setReviews(valid as Record<string, Review>);
+        const valid: Record<string, SavedBatchReview> = {};
+        for (const [key, value] of Object.entries(stored)) {
+          if (!value || typeof value !== "object") continue;
+          if ("occurrence" in value && "review" in value && "status" in value) valid[key] = value as SavedBatchReview;
+          else if ("standard" in value && "result" in value && "point" in value) {
+            const legacy = value as Review;
+            valid[key] = { occurrence: { key: Number(key) }, review: legacy, status: legacy.flag === "validated" ? "valid" : legacy.flag === "can_be_improved" ? "not valid · could be improved" : "not valid · good as it gets" };
+          }
+        }
+        setReviews(valid);
       }
     } catch { toast.error("Saved batch reviews could not be read."); }
   }, []);
@@ -96,21 +103,28 @@ export function BatchPage() {
     const column = columns.find((c) => c.key === sort.key);
     return [...rows].sort((a, b) => {
       if (!column) return 0;
-      const x = column.value(a, reviews[String(a.key)]), y = column.value(b, reviews[String(b.key)]);
+      const x = column.value(a, reviews[String(a.key)]?.review ?? undefined), y = column.value(b, reviews[String(b.key)]?.review ?? undefined);
       return sort.direction * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y), "en", { numeric: true }));
     });
   }, [rows, reviews, sort]);
-  const save = (review: Review) => {
+  const save = (submission: ReviewSubmission) => {
     if (!active) return;
-    const saved = { ...review, standard: withOriginalRemarks(active, review.standard) };
+    const saved: SavedBatchReview = { ...submission, occurrence: active, ...(selected ? { taxonKey: selected.key } : {}), review: submission.review ? { ...submission.review, standard: withOriginalRemarks(active, submission.review.standard) } : null };
     const next = { ...reviews, [String(active.key)]: saved };
     try { localStorage.setItem(BATCH_REVIEWS_KEY, JSON.stringify(next)); }
     catch { toast.error("Could not save this review. Browser storage may be full; keep this page open and try again."); return; }
-    setReviews(next); setAi(loadOrSettings()); setActive(null); toast.success("Georeference saved locally");
+    setReviews(next); setAi(loadOrSettings()); setActive(null); toast.success("Review saved locally");
   };
-  const savedRows = rows.flatMap((occurrence) => { const review = reviews[String(occurrence.key)]; return review ? [{ occurrence, review }] : []; });
+  const pendingRows = sorted.filter((row) => !reviews[String(row.key)]);
+  const savedRows = Object.values(reviews).filter((saved) => saved.taxonKey === selected?.key || rows.some((row) => row.key === saved.occurrence.key)).map((saved) => ({ ...saved, occurrence: rows.find((row) => row.key === saved.occurrence.key) ?? saved.occurrence }));
+  const reviewedRows = [...savedRows].sort((a, b) => {
+    const column = columns.find((c) => c.key === sort.key);
+    if (!column) return 0;
+    return sort.direction * String(column.value(a.occurrence, a.review ?? undefined)).localeCompare(String(column.value(b.occurrence, b.review ?? undefined)), "en", { numeric: true });
+  });
 
-  if (active) return <GeoreferenceWorkspace key={active.key} original={active} initial={{ ...occurrenceInitial(active, reviews[String(active.key)]), aiEnabled }} onSave={save} onCancel={() => { setAi(loadOrSettings()); setActive(null); }} recordLabel={`${active.catalogNumber ?? active.key} · ${active.scientificName ?? selected?.scientificName ?? "GBIF occurrence"}`} />;
+  const activeDecision = active ? reviews[String(active.key)] : undefined;
+  if (active) return <GeoreferenceWorkspace key={active.key} original={active} initial={{ ...occurrenceInitial(active, reviews[String(active.key)]?.review ?? undefined), aiEnabled }} {...(activeDecision ? { savedStatus: activeDecision.status } : {})} onSave={save} onCancel={() => { setAi(loadOrSettings()); setActive(null); }} recordLabel={`${active.catalogNumber ?? active.key} · ${active.scientificName ?? selected?.scientificName ?? "GBIF occurrence"}`} />;
 
   return <div className="flex min-h-dvh flex-col bg-background md:h-dvh md:overflow-hidden">
     <header className="shrink-0 border-b border-border">
@@ -131,15 +145,20 @@ export function BatchPage() {
       {!selected && species.length === 0 && !busy && <div className="py-8"><h2 className="font-display text-xl">{searched ? "No species matches" : "GBIF occurrences"}</h2><p className="mt-2 text-sm text-muted-foreground">{searched ? query : "No species selected"}</p></div>}
       {selected && <>
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-3">
-          <div><h2 className="font-display text-xl italic">{selected.scientificName}</h2><p className="text-xs text-muted-foreground">{count.toLocaleString()} occurrences{country ? ` · ${findCountry(country)?.name ?? country}` : ""} · {savedRows.length} saved on this page</p></div>
-          <Button variant="outline" size="sm" disabled={!savedRows.length} onClick={() => downloadCsv(batchCsv(savedRows), "simplegeoref-gbif-reviewed.csv")}><Download />Reviewed CSV (this page)</Button>
+          <div><h2 className="font-display text-xl italic">{selected.scientificName}</h2><p className="text-xs text-muted-foreground">{count.toLocaleString()} occurrences{country ? ` · ${findCountry(country)?.name ?? country}` : ""} · {pendingRows.length} for review on this page · {savedRows.length} reviewed</p></div>
+          <Button variant="outline" size="sm" disabled={!savedRows.length} onClick={() => downloadCsv(reviewedBatchCsv(savedRows), "simplegeoref-gbif-reviewed.csv")}><Download />Reviewed CSV</Button>
         </div>
-        <div ref={table} className="min-h-0 flex-1 overflow-auto border-y border-border" aria-label="Occurrence table">
-          <table className="w-full border-collapse text-sm">
-            <thead className="sticky top-0 z-10 bg-background"><tr>{columns.map((column) => <th key={column.key} scope="col" aria-sort={sort.key === column.key ? sort.direction === 1 ? "ascending" : "descending" : "none"} className="border-b border-border text-left font-medium"><Button variant="ghost" size="sm" className="w-full justify-start px-3" onClick={() => setSort({ key: column.key, direction: sort.key === column.key ? -sort.direction : 1 })}>{column.label}{sort.key === column.key ? sort.direction === 1 ? <ArrowUp /> : <ArrowDown /> : <ArrowUpDown className="text-muted-foreground" />}</Button></th>)}<th scope="col" className="sticky right-0 bg-background px-3">Find / validate</th></tr></thead>
-            <tbody className="divide-y divide-border">{sorted.map((row) => { const review = reviews[String(row.key)]; const action = review || hasCoordinates(row) ? "Validate" : "Find"; return <tr key={row.key} className={review ? "bg-accent/40" : "bg-card"}>{columns.map((column) => <td key={column.key} className={`px-3 py-3 align-top ${column.key === "locality" ? "min-w-72 max-w-96" : column.key === "remarks" || column.key === "dwc-footprintWKT" ? "min-w-80 max-w-96" : "min-w-32"}`}><div className="max-h-24 overflow-auto break-words">{column.value(row, review) !== "" ? column.value(row, review) : <span className="text-muted-foreground">—</span>}</div>{column.key === "catalogNumber" && <a href={`https://www.gbif.org/occurrence/${row.key}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-primary underline">GBIF<ExternalLink className="h-3 w-3" /></a>}</td>)}<td className="sticky right-0 bg-card px-3 py-3 align-top"><Button size="sm" variant={action === "Validate" ? "outline" : "default"} onClick={() => { tableScroll.current = { top: table.current?.scrollTop ?? 0, left: table.current?.scrollLeft ?? 0 }; setActive(row); }} disabled={busy} aria-label={`${action} ${row.catalogNumber ?? row.key}`}><MapPin />{action}</Button></td></tr>; })}</tbody>
-          </table>
-          {rows.length === 0 && <p className="p-6 text-sm text-muted-foreground">No occurrences found.</p>}
+        <div ref={table} className="flex min-h-0 flex-1 flex-col gap-4 overflow-auto md:overflow-hidden" aria-label="Occurrence tables">
+          {([{ title: "For review", records: pendingRows }, { title: "Reviewed", records: reviewedRows.map((saved) => saved.occurrence) }]).map(({ title, records }) => <section key={title} aria-label={title} className="flex min-h-0 flex-col md:flex-1">
+            <h3 className="sticky left-0 mb-2 font-display text-lg">{title} <span className="text-sm text-muted-foreground">({records.length})</span></h3>
+            <div className="min-h-0 max-h-[45dvh] overflow-auto border-y border-border md:max-h-none md:flex-1">
+              <table aria-label={title} className="w-full border-collapse text-sm">
+                <thead className="sticky top-0 z-10 bg-background"><tr><th scope="col" className="min-w-48 px-3 text-left">Review status</th>{columns.map((column) => <th key={column.key} scope="col" aria-sort={sort.key === column.key ? sort.direction === 1 ? "ascending" : "descending" : "none"} className="border-b border-border text-left font-medium"><Button variant="ghost" size="sm" className="w-full justify-start px-3" onClick={() => setSort({ key: column.key, direction: sort.key === column.key ? -sort.direction : 1 })}>{column.label}{sort.key === column.key ? sort.direction === 1 ? <ArrowUp /> : <ArrowDown /> : <ArrowUpDown className="text-muted-foreground" />}</Button></th>)}<th scope="col" className="sticky right-0 bg-background px-3">Find / validate</th></tr></thead>
+                <tbody className="divide-y divide-border">{records.map((row) => { const saved = reviews[String(row.key)]; const review = saved?.review ?? undefined; const action = review || hasCoordinates(row) ? "Validate" : "Find"; return <tr key={row.key} className={saved ? "bg-accent/40" : "bg-card"}><td className="px-3 py-3 align-top">{saved?.status ?? "Unreviewed"}</td>{columns.map((column) => <td key={column.key} className={`px-3 py-3 align-top ${column.key === "locality" ? "min-w-72 max-w-96" : column.key === "remarks" || column.key === "dwc-footprintWKT" ? "min-w-80 max-w-96" : "min-w-32"}`}><div className="max-h-24 overflow-auto break-words">{column.value(row, review) !== "" ? column.value(row, review) : <span className="text-muted-foreground">—</span>}</div>{column.key === "catalogNumber" && <a href={`https://www.gbif.org/occurrence/${row.key}`} target="_blank" rel="noreferrer" className="mt-1 inline-flex items-center gap-1 text-xs text-primary underline">GBIF<ExternalLink className="h-3 w-3" /></a>}</td>)}<td className="sticky right-0 bg-card px-3 py-3 align-top"><Button size="sm" variant={action === "Validate" ? "outline" : "default"} onClick={() => { tableScroll.current = { top: table.current?.scrollTop ?? 0, left: table.current?.scrollLeft ?? 0 }; setActive(row); }} disabled={busy} aria-label={`${action} ${row.catalogNumber ?? row.key}`}><MapPin />{action}</Button></td></tr>; })}</tbody>
+              </table>
+              {records.length === 0 && <p className="p-4 text-sm text-muted-foreground">{title === "Reviewed" ? "No reviewed records." : "No records for review on this page."}</p>}
+            </div>
+          </section>)}
         </div>
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
           <span>{rows.length ? `${offset + 1}–${offset + rows.length}` : "0"} of {count.toLocaleString()} · sorted within this page</span>
