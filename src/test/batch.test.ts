@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { decisionStatus, reviewedBatchCsv, occurrenceElevation, occurrenceInitial, occurrenceYear, hasCoordinates, originalReview, reviewFlag, withOriginalRemarks, searchOccurrences, searchSpecies, batchCsv, type Occurrence, type Review } from "@/lib/batch";
+import { decisionStatus, reviewedBatchCsv, occurrenceElevation, occurrenceInitial, occurrenceYear, hasCoordinates, originalReview, reviewFlag, withOriginalRemarks, searchAllOccurrences, searchOccurrences, searchSpecies, batchCsv, type Occurrence, type Review } from "@/lib/batch";
 import { toDarwinCore } from "@/lib/darwin-core";
 import type { Result } from "@/lib/resolve";
 
@@ -66,13 +66,47 @@ describe("GBIF batch rules", () => {
     const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ results: [], count: 0, endOfRecords: true }) });
     vi.stubGlobal("fetch", fetcher);
     await searchOccurrences(2891772, 50, "mw");
-    expect(fetcher.mock.calls[0]?.[0]).toBe("https://api.gbif.org/v1/occurrence/search?taxonKey=2891772&offset=50&limit=50&country=MW");
+    expect(fetcher.mock.calls[0]?.[0]).toBe("https://api.gbif.org/v1/occurrence/search?taxonKey=2891772&offset=50&limit=300&country=MW");
     await searchSpecies(" Impatiens walleriana ");
     expect(fetcher.mock.calls[1]?.[0]).toContain("q=Impatiens+walleriana&rank=SPECIES");
   });
   it("flags newly georeferenced specimens as first_georef", () => {
     expect(reviewFlag({ key: 1 }, standard)).toBe("first_georef");
     expect(occurrenceInitial({ key: 1, locality: "Mulanje" }).autoFind).toBe(true);
+  });
+  it("loads the full GBIF result set automatically rather than just the first page", async () => {
+    const fetcher = vi.fn().mockImplementation(async (url: string) => {
+      const offset = Number(new URL(url).searchParams.get("offset"));
+      return { ok: true, json: async () => ({ count: 650, endOfRecords: offset === 600, results: Array.from({ length: Math.min(300, 650 - offset) }, (_, i) => ({ key: offset + i })) }) };
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const progress = vi.fn();
+    const all = await searchAllOccurrences(2891772, progress);
+    expect(all.results).toHaveLength(650);
+    expect(all.results[649]?.key).toBe(649);
+    expect(all.endOfRecords).toBe(true);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    expect(progress.mock.calls.map(([page]) => page.results.length)).toEqual([300, 600, 650]);
+  });
+  it("keeps totals honest when GBIF exceeds its 100,000-record direct-search limit", async () => {
+    const fetcher = vi.fn().mockImplementation(async (url: string) => {
+      const params = new URL(url).searchParams;
+      const offset = Number(params.get("offset"));
+      return { ok: true, json: async () => ({ count: 100001, endOfRecords: false, results: Array.from({ length: Number(params.get("limit")) }, (_, i) => ({ key: offset + i })) }) };
+    });
+    vi.stubGlobal("fetch", fetcher);
+    const all = await searchAllOccurrences(1, () => {});
+    expect(all.results).toHaveLength(100000);
+    expect(all.count).toBe(100001);
+    expect(all.endOfRecords).toBe(false);
+    expect(fetcher).toHaveBeenLastCalledWith("https://api.gbif.org/v1/occurrence/search?taxonKey=1&offset=99900&limit=100", {});
+  });
+  it("stops automatic GBIF loading when cancelled", async () => {
+    const controller = new AbortController();
+    const fetcher = vi.fn().mockResolvedValue({ ok: true, json: async () => ({ count: 650, endOfRecords: false, results: [{ key: 1 }] }) });
+    vi.stubGlobal("fetch", fetcher);
+    await expect(searchAllOccurrences(1, () => controller.abort(), controller.signal)).rejects.toThrow();
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
   it("flags unchanged existing coordinates as validated without inventing metadata or footprint", () => {
     const review = originalReview(original);

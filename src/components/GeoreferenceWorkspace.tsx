@@ -34,7 +34,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
   const [mode, setMode] = useState<"radius" | "circle" | "area">(initial?.review?.mode ?? "radius");
   const [band, setBand] = useState(initial?.review?.band ?? { on: !!initial?.elevation, min: initial?.elevation?.min ?? 500, max: initial?.elevation?.max ?? 1500 });
   const [ai, setAi] = useState<OrSettings>({ key: "", model: FREE_ROUTER });
-  const [aiEnabled, setAiEnabled] = useState(initial?.aiEnabled ?? true);
+  const [aiEnabled, setAiEnabled] = useState(initial?.aiEnabled ?? false);
   const useAi = aiEnabled && !!ai.key;
   const [fitKey, setFitKey] = useState(initial?.review ? "saved-review" : "");
   const [settingsReady, setSettingsReady] = useState(false);

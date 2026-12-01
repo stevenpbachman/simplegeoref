@@ -136,11 +136,34 @@ export function searchSpecies(name: string): Promise<Species[]> {
   return gbifJson(`/species/suggest?${new URLSearchParams({ q: name.trim(), rank: "SPECIES", limit: "12" })}`);
 }
 export type OccurrencePage = { count: number; endOfRecords: boolean; results: Occurrence[] };
-export const OCCURRENCE_PAGE_SIZE = 50;
-export function searchOccurrences(key: number, offset: number, country: string): Promise<OccurrencePage> {
-  const params = new URLSearchParams({ taxonKey: String(key), offset: String(offset), limit: String(OCCURRENCE_PAGE_SIZE) });
+export const OCCURRENCE_PAGE_SIZE = 300;
+export const GBIF_SEARCH_LIMIT = 100000;
+export function searchOccurrences(key: number, offset: number, country: string, signal?: AbortSignal): Promise<OccurrencePage> {
+  const params = new URLSearchParams({ taxonKey: String(key), offset: String(offset), limit: String(Math.min(OCCURRENCE_PAGE_SIZE, GBIF_SEARCH_LIMIT - offset)) });
   if (country) params.set("country", country.toUpperCase());
-  return gbifJson(`/occurrence/search?${params}`);
+  return gbifJson(`/occurrence/search?${params}`, signal);
+}
+/** GBIF pages are fetched automatically, never by scrolling or by gazetteer lookups. */
+export async function searchAllOccurrences(key: number, onProgress: (page: OccurrencePage) => void, signal?: AbortSignal): Promise<OccurrencePage> {
+  const rows: Occurrence[] = [];
+  const seen = new Set<number>();
+  let offset = 0;
+  let count = 0;
+  let endOfRecords = false;
+  while (offset < GBIF_SEARCH_LIMIT) {
+    signal?.throwIfAborted();
+    const page = await searchOccurrences(key, offset, "", signal);
+    count = page.count;
+    for (const row of page.results) {
+      if (!seen.has(row.key)) { seen.add(row.key); rows.push(row); }
+    }
+    offset += page.results.length;
+    endOfRecords = page.endOfRecords || offset >= count;
+    const progress = { results: [...rows], count, endOfRecords };
+    onProgress(progress);
+    if (endOfRecords || page.results.length === 0) return progress;
+  }
+  return { results: rows, count, endOfRecords };
 }
 export function batchCsv(rows: { occurrence: Occurrence; review: Review }[]): string {
   const fields = ["gbifID", "occurrenceID", "scientificName", "catalogNumber", "recordedBy", "recordNumber", "year", "reviewFlag", ...DARWIN_CORE_FIELDS];

@@ -13,3 +13,6 @@
 - [x] Separate and colour review choices; enable precision choice only when valid.
 - [x] Expand batch table using tabs and compact species search with adjacent summary, without a country filter or example name.
 - [x] Test updated decisions and verify batch review layout and save flow.
+- [x] Default to gazetteer-only on page load, including when an AI key is saved.
+- [x] Automatically load available GBIF results into a scrollable table with reordered fields and clear API-limit notices.
+- [x] Test bulk loading and defaults; verify scrolling and review-save behaviour.
