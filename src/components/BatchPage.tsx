@@ -7,7 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { autoFindRows, findDraft, runSequential, AUTO_RUN_CAP, BATCH_DRAFTS_KEY, type BatchDraft } from "@/lib/batch-auto";
+import { autoFindRows, clearFailedDrafts, findDraft, runSequential, AUTO_RUN_CAP, BATCH_DRAFTS_KEY, type BatchDraft } from "@/lib/batch-auto";
 import { challengeGeoreference } from "@/lib/challenge";
 import { AiSettings } from "./AiSettings";
 import { loadOrSettings, saveOrSettings, FREE_ROUTER, OR_MODELS, type OrSettings } from "@/lib/openrouter";
@@ -99,6 +99,12 @@ export function BatchPage() {
     } catch { toast.error("Saved batch reviews could not be read."); }
   }, []);
 
+  const clearReloadedFailures = (records: Occurrence[]) => {
+    const next = clearFailedDrafts(records, draftsRef.current);
+    if (records.every((row) => next[String(row.key)] === draftsRef.current[String(row.key)])) return;
+    localStorage.setItem(BATCH_DRAFTS_KEY, JSON.stringify(next));
+    draftsRef.current = next; setDrafts(next);
+  };
   const load = async (taxon: Species) => {
     const controller = new AbortController();
     loadController.current?.abort(); loadController.current = controller;
@@ -107,6 +113,7 @@ export function BatchPage() {
     tableScroll.current = { top: 0, left: 0 };
     try {
       const page = await searchAllOccurrences(taxon.key, (progress) => {
+        clearReloadedFailures(progress.results);
         setRows(progress.results); setCount(progress.count);
       }, controller.signal);
       setComplete(page.endOfRecords);
@@ -125,6 +132,7 @@ export function BatchPage() {
     try {
       const parsed = parseOccurrenceFile(await file.text(), file.name);
       if (!parsed.length) throw new Error("The file has no specimen rows.");
+      clearReloadedFailures(parsed);
       let h = 0; for (const c of file.name) h = (h * 31 + c.charCodeAt(0)) | 0;
       setSelected({ key: -Math.abs(h) - 1, scientificName: file.name, rank: "Uploaded file" });
       setRows(parsed); setCount(parsed.length); setComplete(true);
@@ -212,7 +220,7 @@ export function BatchPage() {
     <main className="mx-auto flex min-h-0 w-full flex-1 flex-col gap-3 px-4 py-3">
       <form className="flex shrink-0 flex-wrap items-center gap-3" onSubmit={(e) => { e.preventDefault(); void search(); }}>
         <input aria-label="Species name" value={query} maxLength={200} onChange={(e) => setQuery(e.target.value)} placeholder="Species name" disabled={busy} className="min-w-0 basis-full rounded-md border border-input bg-card px-3 py-3 text-base outline-hidden focus:ring-2 focus:ring-ring sm:w-64 sm:basis-auto" />
-        <Button type="submit" className="h-auto" disabled={busy || !query.trim()}>{busy ? <Loader2 className="animate-spin" /> : <Search />}Search GBIF</Button>
+        <Button type="submit" className="h-auto" disabled={busy || !query.trim()}>{loadingBusy ? <Loader2 className="animate-spin" /> : <Search />}Search GBIF</Button>
         <label className={`inline-flex cursor-pointer items-center gap-2 rounded-md border border-input px-3 py-3 text-sm font-medium hover:bg-accent ${busy ? "pointer-events-none opacity-50" : ""}`}><Upload className="h-4 w-4" />Upload specimens<input type="file" aria-label="Upload specimen file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" className="sr-only" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} /></label>
         <Button type="button" variant="outline" className="h-auto" onClick={() => downloadCsv(occurrenceTemplateCsv(), "simplegeoref-specimen-template.csv")}><Download />Template CSV</Button>
         {selected && <div className="min-w-0 sm:flex-1"><h2 className={`break-words font-display text-lg ${selected.key > 0 ? "italic" : ""}`}>{selected.scientificName}</h2><p className="text-xs text-muted-foreground">{count.toLocaleString()} {selected.key > 0 ? "occurrences" : "uploaded specimens"} · {pendingRows.length} not reviewed · {savedRows.length} reviewed</p></div>}
@@ -237,7 +245,7 @@ export function BatchPage() {
         </div>
         </Tabs>
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span role="status">{autoBusy ? `Automatic run: ${autoProgress.done} of ${autoProgress.total} · drafts only` : <>{loadingBusy ? "Loading" : complete ? "Loaded" : "Partial table:"} {rows.length.toLocaleString()} of {count.toLocaleString()} records</>}</span>
+          <span role="status" className="inline-flex items-center gap-2">{autoBusy && <Loader2 aria-label="Automatic run in progress" className="h-4 w-4 motion-safe:animate-spin" />}{autoBusy ? `Automatic run: ${autoProgress.done} of ${autoProgress.total} · drafts only` : <>{loadingBusy ? "Loading" : complete ? "Loaded" : "Partial table:"} {rows.length.toLocaleString()} of {count.toLocaleString()} records</>}</span>
           {autoBusy && <Button variant="outline" size="sm" onClick={() => autoController.current?.abort()}><Square />Stop auto-run</Button>}
           {loadingBusy && <Button variant="outline" size="sm" onClick={() => loadController.current?.abort()}><Square />Stop loading</Button>}
         </div>

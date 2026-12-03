@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/re
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { forwardRef, type ReactNode } from "react";
 import { BatchPage } from "@/components/BatchPage";
-import { BATCH_REVIEWS_KEY, searchAllOccurrences, searchSpecies } from "@/lib/batch";
+import { BATCH_REVIEWS_KEY, originalReview, parseOccurrenceFile, searchAllOccurrences, searchSpecies } from "@/lib/batch";
 import { BATCH_DRAFTS_KEY } from "@/lib/batch-auto";
 import { resolveLocality, type Result } from "@/lib/resolve";
 import { challengeGeoreference } from "@/lib/challenge";
@@ -31,6 +31,33 @@ async function openBatch() {
   await screen.findByRole("button", { name: "Find AUTO" });
 }
 describe("auto-find decisions", () => {
+  it("reloads an uploaded file without failed attempts, keeping successful drafts and saved decisions", async () => {
+    const text = "catalogNumber,locality,countryCode\nFAILED,Mulanje,MW\nSUCCESS,Mulanje,MW\nSAVED,Mulanje,MW\n";
+    const rows = parseOccurrenceFile(text, "reload.csv");
+    const [failed, successful, saved] = rows;
+    if (!failed || !successful || !saved) throw new Error("Expected three specimen rows");
+    const baseline = originalReview({ ...successful, decimalLatitude: result.point.lat, decimalLongitude: result.point.lng });
+    if (!baseline) throw new Error("Expected a successful georeference");
+    const review = { ...baseline, result };
+    localStorage.setItem(BATCH_DRAFTS_KEY, JSON.stringify({
+      [String(failed.key)]: { occurrence: failed, review: null, error: "Old failed run" },
+      [String(successful.key)]: { occurrence: successful, review, error: "Old challenge failure" },
+    }));
+    const decision = { occurrence: saved, review: null, status: "not valid" };
+    localStorage.setItem(BATCH_REVIEWS_KEY, JSON.stringify({ [String(saved.key)]: decision }));
+    render(<BatchPage />);
+    const file = new File([text], "reload.csv", { type: "text/csv" });
+    Object.defineProperty(file, "text", { value: async () => text });
+    fireEvent.change(screen.getByLabelText("Upload specimen file"), { target: { files: [file] } });
+    await screen.findByRole("button", { name: "Find FAILED" });
+    expect(screen.getByRole("button", { name: "Validate SUCCESS" })).toBeInTheDocument();
+    const persisted = JSON.parse(localStorage.getItem(BATCH_DRAFTS_KEY) ?? "{}");
+    expect(persisted[String(failed.key)]).toBeUndefined();
+    expect(persisted[String(successful.key)].review.result.point).toEqual(result.point);
+    expect(persisted[String(successful.key)].error).toBeUndefined();
+    expect(JSON.parse(localStorage.getItem(BATCH_REVIEWS_KEY) ?? "{}")[String(saved.key)]).toEqual(decision);
+    expect(resolveLocality).not.toHaveBeenCalled();
+  });
   it("makes no lookups until confirmed, keeps drafts unreviewed and only Save records a decision", async () => {
     await openBatch();
     expect(resolveLocality).not.toHaveBeenCalled();

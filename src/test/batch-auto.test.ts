@@ -1,10 +1,18 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { autoFindRows, findDraft, runSequential } from "@/lib/batch-auto";
+import { autoFindRows, clearFailedDrafts, findDraft, runSequential } from "@/lib/batch-auto";
 import { resolveLocality } from "@/lib/resolve";
 
 vi.mock("@/lib/resolve", () => ({ resolveLocality: vi.fn() }));
 afterEach(() => { vi.clearAllMocks(); vi.useRealTimers(); });
 describe("automatic draft runs", () => {
+  it("clears reloaded records' failed attempts without clearing other datasets", () => {
+    const drafts = { "1": { occurrence: { key: 1 }, review: null, error: "Gazetteer busy" }, "2": { occurrence: { key: 2 }, review: null, error: "Find failed" } };
+    const cleared = clearFailedDrafts([{ key: 1 }], drafts);
+    expect(cleared["1"]).toBeUndefined();
+    expect(cleared["2"]).toBe(drafts["2"]);
+    expect(drafts["1"].error).toBe("Gazetteer busy");
+    expect(autoFindRows([{ key: 1 }], cleared)).toEqual([{ key: 1 }]);
+  });
   it("selects only coordinate-free records without successful drafts and caps at 100", () => {
     const rows = Array.from({ length: 105 }, (_, key) => ({ key }));
     expect(autoFindRows(rows, {})).toHaveLength(100);

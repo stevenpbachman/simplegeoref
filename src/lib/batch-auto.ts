@@ -10,6 +10,22 @@ export const BATCH_DRAFTS_KEY = "simplegeoref:batch-drafts:v1";
 export const AUTO_RUN_CAP = 100;
 export type BatchDraft = { occurrence: Occurrence; review: Review | null; error?: string; challenge?: ChallengeReport };
 
+/** Reloading a dataset dismisses its failed attempts, not successful work or saved decisions. */
+export function clearFailedDrafts(rows: Occurrence[], drafts: Record<string, BatchDraft>): Record<string, BatchDraft> {
+  const next = { ...drafts };
+  for (const row of rows) {
+    const key = String(row.key);
+    const draft = next[key];
+    if (!draft?.error) continue;
+    if (!draft.review) delete next[key];
+    else {
+      const { error: _error, ...successful } = draft;
+      next[key] = successful;
+    }
+  }
+  return next;
+}
+
 export function autoFindRows(rows: Occurrence[], drafts: Record<string, BatchDraft>): Occurrence[] {
   return rows.filter((r) => !hasCoordinates(r) && !drafts[String(r.key)]?.review).slice(0, AUTO_RUN_CAP);
 }

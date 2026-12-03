@@ -1,4 +1,6 @@
 # Tasks
+- [x] Clear failed draft attempts when reloading a dataset without deleting successful drafts, saved reviews or gazetteer cache.
+- [x] Move automatic-run activity indicator to the progress counter and verify reload/run behaviour.
 - [x] Preserve map layer switching during measurement and centre wheel zoom; test both map fixes.
 - [x] Add explicit map gazetteer search without changing the georeference.
 - [x] Add a centre crosshair and verify map navigation and search safeguards.
