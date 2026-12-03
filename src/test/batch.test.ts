@@ -146,7 +146,29 @@ describe("GBIF batch rules", () => {
     expect(occurrenceYear({ key: 1, eventDate: "2001-06-12" })).toBe("2001");
   });
 });
-import { parseOccurrenceFile as parseUpload } from "@/lib/batch";
+import { parseOccurrenceFile as parseUpload, occurrenceTemplateCsv, TEMPLATE_FIELDS } from "@/lib/batch";
+describe("specimen template", () => {
+  it("offers every column the uploader accepts, with a parseable example row", () => {
+    const csv = occurrenceTemplateCsv();
+    const header = csv.split("\r\n")[0]?.split(",").map((cell) => cell.replaceAll('"', ""));
+    if (!header) throw new Error("Template has no header row");
+    expect(header).toEqual([...TEMPLATE_FIELDS]);
+    for (const field of ["gbifID", "locality", "decimalLatitude", "decimalLongitude", "recordedBy", "recordNumber", "catalogNumber", "year", "country", "coordinateUncertaintyInMeters", "footprintWKT"]) {
+      expect(header).toContain(field);
+    }
+    const rows = parseUpload(csv, "template.csv");
+    expect(rows).toHaveLength(1);
+    const row = rows[0];
+    if (!row) throw new Error("Template example row did not parse");
+    expect(row.locality).toBe("Mulanje Massif");
+    expect(row.verbatimLocality).toBe("Mulanje Massif, forest edge near Likhubula Falls");
+    expect(row.decimalLatitude).toBe(-15.910880);
+    expect(row.year).toBe(1998);
+    expect(row.recordedBy).toBe("S. Bachman");
+    expect(row.footprintWKT).toContain("POLYGON");
+    expect(row.key).toBeLessThan(0);
+  });
+});
 describe("uploaded specimen files", () => {
   it("reads GBIF tab-separated downloads with gbifID keys and numbers", () => {
     const rows = parseUpload("gbifID\tlocality\tdecimalLatitude\tdecimalLongitude\trecordedBy\tyear\n123\tZomba\t-15.38\t35.31\tBachman\t1990\n");

@@ -11,7 +11,7 @@ import { GeoreferenceWorkspace } from "./GeoreferenceWorkspace";
 import { BatchOccurrenceTable, type BatchColumn } from "./BatchOccurrenceTable";
 import { downloadCsv } from "@/lib/download";
 import { DARWIN_CORE_FIELDS } from "@/lib/darwin-core";
-import { BATCH_REVIEWS_KEY, GBIF_SEARCH_LIMIT, reviewedBatchCsv, occurrenceElevation, occurrenceInitial, occurrenceLocality, occurrenceYear, searchAllOccurrences, searchSpecies, parseOccurrenceFile, withOriginalRemarks, type Occurrence, type Review, type ReviewSubmission, type SavedBatchReview, type Species } from "@/lib/batch";
+import { BATCH_REVIEWS_KEY, GBIF_SEARCH_LIMIT, occurrenceTemplateCsv, reviewedBatchCsv, occurrenceElevation, occurrenceInitial, occurrenceLocality, occurrenceYear, searchAllOccurrences, searchSpecies, parseOccurrenceFile, withOriginalRemarks, type Occurrence, type Review, type ReviewSubmission, type SavedBatchReview, type Species } from "@/lib/batch";
 
 const columns: BatchColumn[] = [
   { key: "locality", label: "Locality", value: (r, s) => s?.standard.verbatimLocality ?? occurrenceLocality(r) },
@@ -159,11 +159,12 @@ export function BatchPage() {
         <input aria-label="Species name" value={query} maxLength={200} onChange={(e) => setQuery(e.target.value)} placeholder="Species name" disabled={busy} className="min-w-0 basis-full rounded-md border border-input bg-card px-3 py-3 text-base outline-hidden focus:ring-2 focus:ring-ring sm:w-64 sm:basis-auto" />
         <Button type="submit" className="h-auto" disabled={busy || !query.trim()}>{busy ? <Loader2 className="animate-spin" /> : <Search />}Search GBIF</Button>
         <label className={`inline-flex cursor-pointer items-center gap-2 rounded-md border border-input px-3 py-3 text-sm font-medium hover:bg-accent ${busy ? "pointer-events-none opacity-50" : ""}`}><Upload className="h-4 w-4" />Upload specimens<input type="file" aria-label="Upload specimen file" accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values" className="sr-only" disabled={busy} onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void upload(f); }} /></label>
+        <Button type="button" variant="outline" className="h-auto" onClick={() => downloadCsv(occurrenceTemplateCsv(), "simplegeoref-specimen-template.csv")}><Download />Template CSV</Button>
         {selected && <div className="min-w-0 sm:flex-1"><h2 className={`break-words font-display text-lg ${selected.key > 0 ? "italic" : ""}`}>{selected.scientificName}</h2><p className="text-xs text-muted-foreground">{count.toLocaleString()} {selected.key > 0 ? "occurrences" : "uploaded specimens"} · {pendingRows.length} not reviewed · {savedRows.length} reviewed</p></div>}
       </form>
       {error && <p role="alert" className="shrink-0 text-sm text-destructive">{error}</p>}
       {species.length > 0 && <section aria-label="Species matches" className="min-h-0 overflow-y-auto"><h2 className="mb-3 font-display text-lg">Species matches</h2><div className="divide-y divide-border border-y border-border">{species.map((s) => <div key={s.key} className="flex items-center justify-between gap-3 py-3"><div><p className="font-medium italic">{s.scientificName}</p><p className="text-xs text-muted-foreground">{s.rank} · {s.status ?? "GBIF taxon"}</p></div><Button disabled={busy} variant="outline" onClick={() => void load(s)}>Occurrences<ArrowRight /></Button></div>)}</div></section>}
-      {!selected && species.length === 0 && !busy && <div className="py-8"><h2 className="font-display text-xl">{searched ? "No species matches" : "GBIF occurrences"}</h2><p className="mt-2 text-sm text-muted-foreground">{searched ? query : "Search a species, or upload your own specimens as a CSV or tab-separated file using GBIF / Darwin Core column names (e.g. a GBIF download)."}</p></div>}
+      {!selected && species.length === 0 && !busy && <div className="py-8"><h2 className="font-display text-xl">{searched ? "No species matches" : "GBIF occurrences"}</h2><p className="mt-2 text-sm text-muted-foreground">{searched ? query : "Search a species, or upload your own specimens as a CSV or tab-separated file using GBIF / Darwin Core column names (e.g. a GBIF download). Download the template CSV for the expected column names and an example row."}</p></div>}
       {selected && <>
         <Tabs value={tableView} onValueChange={setTableView} className="flex min-h-0 flex-1 flex-col">
         <div className="flex shrink-0 flex-wrap items-center justify-between gap-2">

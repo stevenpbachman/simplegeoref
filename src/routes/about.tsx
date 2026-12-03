@@ -40,7 +40,7 @@ function AboutPage() {
         <Section title="What the app does">
           <p>SimpleGeoRef turns a written specimen locality (for example "5 km N of Mulanje, Malawi") into decimal latitude and longitude (WGS84), with an honest uncertainty: a radius in metres and, where the place has a known outline, a Well-Known Text (WKT) footprint.</p>
           <p><strong>Single search</strong> georeferences one locality, optionally constrained to a country and an elevation band, shows it on a map, explains how it was found and exports the result as Darwin Core (copy or CSV).</p>
-          <p><strong>Batch</strong> loads occurrence records for a species from GBIF (up to 1,000 per search) so you can find coordinates for records without them, or validate existing ones, and record a review decision for each. Reviews are kept in your browser only; GBIF records are never changed.</p>
+          <p><strong>Batch</strong> loads occurrence records for a species from GBIF (up to 1,000 per search), or your own specimen file, so you can find coordinates for records without them, or validate existing ones, and record a review decision for each. Uploaded files use GBIF / Darwin Core column names; a template CSV with the expected columns and an example row is offered on the Batch page. Reviews are kept in your browser only; GBIF records are never changed.</p>
         </Section>
         <Section title="Methodology">
           <ol className="list-decimal space-y-2 pl-5">

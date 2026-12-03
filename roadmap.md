@@ -19,3 +19,4 @@
 - [x] Test bulk loading and defaults; verify scrolling and review-save behaviour.
 - [x] Copy Darwin Core field names and values from the single-search result window.
 - [x] Test the copied text and verify the button in the app.
+- [x] Offer a downloadable specimen template CSV with the columns the uploader accepts.

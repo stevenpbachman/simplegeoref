@@ -194,6 +194,23 @@ function textKey(value: string): number {
   for (let i = 0; i < value.length; i++) { h ^= value.charCodeAt(i); h = Math.imul(h, 16777619); }
   return -((h >>> 0) + 1);
 }
+/** Column names the uploader accepts, in template order. gbifID stays blank so an unedited template never poses as a GBIF record. */
+export const TEMPLATE_FIELDS = ["gbifID", ...OCCURRENCE_FIELDS] as const;
+const TEMPLATE_EXAMPLE: Record<string, string> = {
+  occurrenceID: "K000123456", institutionCode: "K", collectionCode: "E", catalogNumber: "K000123456",
+  scientificName: "Impatiens walleriana Hook. f.", recordedBy: "S. Bachman", recordNumber: "SB-42",
+  eventDate: "1998-06-12", year: "1998", basisOfRecord: "PRESERVED_SPECIMEN",
+  country: "Malawi", countryCode: "MW", stateProvince: "Southern Region",
+  verbatimLocality: "Mulanje Massif, forest edge near Likhubula Falls", locality: "Mulanje Massif",
+  verbatimElevation: "1500-1800 m", minimumElevationInMeters: "1500", maximumElevationInMeters: "1800",
+  decimalLatitude: "-15.910880", decimalLongitude: "35.541255", coordinateUncertaintyInMeters: "2000",
+  geodeticDatum: "WGS84", footprintWKT: "POLYGON ((35.53 -15.93, 35.55 -15.93, 35.55 -15.91, 35.53 -15.91, 35.53 -15.93))", footprintSRS: "EPSG:4326",
+};
+/** Header row, one example row and one blank row to type into. */
+export function occurrenceTemplateCsv(): string {
+  const line = (values: string[]) => values.map(csvCell).join(",");
+  return [line([...TEMPLATE_FIELDS]), line(TEMPLATE_FIELDS.map((field) => TEMPLATE_EXAMPLE[field] ?? "")), line(TEMPLATE_FIELDS.map(() => ""))].join("\r\n") + "\r\n";
+}
 /** Uploaded files use GBIF download column names (tab or comma separated). Rows without gbifID get stable negative keys. */
 export function parseOccurrenceFile(text: string, fileName = "upload"): Occurrence[] {
   const clean = text.replace(/^\uFEFF/, "");
