@@ -48,4 +48,16 @@ describe("Nominatim web gazetteer", () => {
     expect(result.radius).toBeNull();
     expect(result.wkt).toBe("");
   });
+  it("derives reverse lookup from the configured endpoint and keeps country disagreements", async () => {
+    const fetcher = vi.fn().mockResolvedValue(Response.json({ ...row, address: { country: "Tanzania", country_code: "tz", state: "Kilimanjaro" } }));
+    vi.stubGlobal("fetch", fetcher);
+    const candidates = await searchNominatim("Challenge", { code: "mw", name: "Malawi" }, "https://places.example.org/nominatim/search", { lat: -3.35, lng: 37.34 });
+    const url = new URL(String(fetcher.mock.calls[0]?.[0]));
+    expect(url.pathname).toBe("/nominatim/reverse");
+    expect(url.origin).toBe("https://places.example.org");
+    expect(url.searchParams.get("lat")).toBe("-3.35");
+    expect(url.searchParams.has("countrycodes")).toBe(false);
+    expect(candidates[0]).toMatchObject({ countryCode: "tz", stateProvince: "Kilimanjaro" });
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
 });

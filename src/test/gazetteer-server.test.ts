@@ -69,4 +69,12 @@ describe("web-only gazetteer orchestration", () => {
     expect(await lookupNominatim({ locality: "Mulanje", country: "not-a-country" }, request)).toMatchObject({ status: "error" });
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
+  it("namespaces reverse cache keys separately and reports cache hits", async () => {
+    mocks.rpc.mockResolvedValue({ data: { state: "cached", response: { status: "ok", candidates: [candidate], cached: false } }, error: null });
+    const fetcher = vi.fn(); vi.stubGlobal("fetch", fetcher);
+    const result = await lookupNominatim({ locality: "Challenge reverse lookup", country: "", reverse: { lat: -15.93, lng: 35.6 } }, request);
+    expect(result.cached).toBe(true);
+    expect(mocks.rpc).toHaveBeenCalledWith("web_gazetteer_acquire", expect.objectContaining({ p_locality: "nominatim:web:reverse:v1:-15.930000,35.600000", p_country: "" }));
+    expect(fetcher).not.toHaveBeenCalled();
+  });
 });

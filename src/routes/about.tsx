@@ -9,6 +9,8 @@ export const Route = createFileRoute("/about")({
       { name: "description", content: "What SimpleGeoRef does and how it georeferences locality text: gazetteer sources, optional AI, point-radius uncertainty and Darwin Core output." },
       { property: "og:title", content: "About — SimpleGeoRef" },
       { property: "og:description", content: "Methodology and sources behind SimpleGeoRef's locality georeferencing." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
       { property: "og:url", content: "https://simplegeoref.lovable.app/about" },
     ],
     links: [{ rel: "canonical", href: "https://simplegeoref.lovable.app/about" }],
@@ -45,7 +47,7 @@ function AboutPage() {
         <Section title="Methodology">
           <ol className="list-decimal space-y-2 pl-5">
             <li><strong>Parsing.</strong> Without AI, the locality text is searched as written. With AI switched on, an open model reads the text and separates the reference place from any offset (distance and direction, e.g. "5 km N of").</li>
-            <li><strong>Gazetteer lookup.</strong> One place-name search per click is sent to the OpenStreetMap Nominatim gazetteer, limited to the chosen country. Coordinates always come from the gazetteer — the AI never supplies coordinates; it can only pick among the gazetteer's candidates.</li>
+            <li><strong>Gazetteer lookup.</strong> A Find click sends one place-name search to the OpenStreetMap Nominatim gazetteer, limited to the chosen country. Coordinates always come from the gazetteer — the AI never supplies coordinates; it can only pick among the gazetteer's candidates.</li>
             <li><strong>Offsets.</strong> Distance and direction offsets are applied with great-circle (spherical earth) calculations from the reference place.</li>
             <li><strong>Uncertainty.</strong> Calculated with the point-radius method: the extent of the reference place, plus uncertainty from the precision of the stated distance, plus uncertainty from the precision of the direction. If the gazetteer gives no extent, the uncertainty is left blank rather than invented.</li>
             <li><strong>Footprint.</strong> When the gazetteer returns an outline for the place, it is offered as a WKT polygon.</li>
@@ -56,9 +58,14 @@ function AboutPage() {
         <Section title="Output">
           <p>Results follow the Darwin Core standard (decimalLatitude, decimalLongitude, geodeticDatum, coordinateUncertaintyInMeters, footprintWKT, georeferenceProtocol, georeferenceSources, georeferenceRemarks and related fields). Values that are not known are left empty. Gazetteer matches stay "unverified" unless you validate them.</p>
         </Section>
+        <Section title="Timing, auto-find and challenge">
+          <p>Search durations include AI parsing, gazetteer lookup (including any wait), candidate selection and total elapsed time. Cache hits are identified. Saved batch exports include searchSeconds; unknown timings remain blank.</p>
+          <p>Auto-find processes up to 100 unreviewed records without coordinates, one at a time, after confirmation. Stop ends the run; completed suggestions remain local drafts. Only Save &amp; return records a review decision. Busy and failed lookups are not retried.</p>
+          <p>Challenge examines a proposed or existing georeference using a nearby reverse-address label, optional terrain elevation, offset calculations and uncertainty. An optional separately selected OpenRouter model argues against it using that evidence. Address labels are not proof of country/province containment; terrain is sampled at the point, not across its footprint. Unsupported river-distance, coordinate-swap and centroid checks are not claimed. The report is advisory and never changes coordinates or your Valid/Not valid choice. Editing the georeference makes an earlier challenge out of date.</p>
+        </Section>
         <Section title="Sources and credits">
           <ul className="list-disc space-y-2 pl-5">
-            <li>Place names: <Ext href="https://nominatim.org/">Nominatim</Ext> using <Ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</Ext>, licensed under the ODbL. Searches follow the <Ext href="https://operations.osmfoundation.org/policies/nominatim/">OSMF Nominatim usage policy</Ext>: only on a click, at most one request per second across all users, and cached.</li>
+            <li>Place names: <Ext href="https://nominatim.org/">Nominatim</Ext> using <Ext href="https://www.openstreetmap.org/copyright">© OpenStreetMap contributors</Ext>, licensed under the ODbL. Searches follow the <Ext href="https://operations.osmfoundation.org/policies/nominatim/">OSMF Nominatim usage policy</Ext>: user-started searches, shared spacing of at least one second, and caching. Auto-runs are capped, sequential and intended only for small occasional jobs; these safeguards do not grant blanket permission for bulk use.</li>
             <li>Specimen records: <Ext href="https://www.gbif.org/">GBIF</Ext> occurrence API.</li>
             <li>Uncertainty method: Chapman, A.D. &amp; Wieczorek, J.R. (2020) <Ext href="https://doi.org/10.15468/doc-gg7h-s853">Georeferencing Best Practices</Ext>. GBIF Secretariat, Copenhagen.</li>
             <li>Data standard: <Ext href="https://dwc.tdwg.org/terms/">Darwin Core terms</Ext> (TDWG).</li>

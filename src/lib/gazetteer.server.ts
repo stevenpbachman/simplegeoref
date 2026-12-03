@@ -4,7 +4,7 @@ import { GazetteerError, searchNominatim, type Candidate } from "./gazetteer";
 import type { WebQuery } from "./gazetteer.functions";
 import type { Json } from "@/integrations/supabase/types";
 
-export type WebLookup = { status: "ok" | "no_match" | "error" | "rate_limited"; candidates: Candidate[]; message?: string; retryAfterSeconds?: number };
+export type WebLookup = { status: "ok" | "no_match" | "error" | "rate_limited"; candidates: Candidate[]; message?: string; retryAfterSeconds?: number; cached?: boolean };
 const leaseSchema = z.discriminatedUnion("state", [
   z.object({ state: z.literal("cached"), response: z.custom<WebLookup>((v) => !!v && typeof v === "object" && "status" in v && "candidates" in v) }),
   z.object({ state: z.literal("acquired"), searchUrl: z.string().url() }),
@@ -30,7 +30,7 @@ export async function lookupNominatim(query: WebQuery, request: Request): Promis
     const salt = process.env['SUPABASE_SERVICE_ROLE_KEY'];
     if (!salt) throw new Error("Missing IP hashing secret");
     const ipHash = await hashIp(request.headers.get("cf-connecting-ip") ?? "unknown", salt);
-    const key = { locality: `nominatim:web:v1:${query.locality.trim().toLowerCase()}`, country: country?.code ?? "" };
+    const key = { locality: query.reverse ? `nominatim:web:reverse:v1:${query.reverse.lat.toFixed(6)},${query.reverse.lng.toFixed(6)}` : `nominatim:web:v1:${query.locality.trim().toLowerCase()}`, country: country?.code ?? "" };
     const token = crypto.randomUUID();
     let acquired = false;
     let retry = 0;
@@ -40,7 +40,7 @@ export async function lookupNominatim(query: WebQuery, request: Request): Promis
       if (error) throw error;
       const lease = leaseSchema.parse(data);
       if (lease.state === "cached") {
-        result = { ...lease.response, candidates: lease.response.candidates.map((c) => ({ ...c, query: query.locality })) };
+        result = { ...lease.response, cached: true, candidates: lease.response.candidates.map((c) => ({ ...c, query: query.locality })) };
       } else if (lease.state === "unconfigured") {
         result = { status: "error", candidates: [], message: "The Nominatim service is currently disabled." };
       } else if (lease.state === "busy") {
@@ -61,8 +61,8 @@ export async function lookupNominatim(query: WebQuery, request: Request): Promis
           if (!limit.allowed) {
             result = { status: "rate_limited", candidates: [], retryAfterSeconds: limit.retryAfterSeconds };
           } else {
-            const candidates = await searchNominatim(query.locality, country, lease.searchUrl);
-            result = { status: candidates.length ? "ok" : "no_match", candidates };
+            const candidates = await searchNominatim(query.locality, country, lease.searchUrl, query.reverse);
+            result = { status: candidates.length ? "ok" : "no_match", candidates, cached: false };
             cacheBody = JSON.parse(JSON.stringify(result)) as Json;
           }
         }

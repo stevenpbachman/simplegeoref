@@ -29,17 +29,19 @@ export function extractJson<T>(text: string): T {
   return JSON.parse(text.slice(a, b + 1)) as T;
 }
 
-export async function chatJson<T>(s: OrSettings, system: string, user: string): Promise<T> {
+export async function chatJson<T>(s: OrSettings, system: string, user: string, options: { signal?: AbortSignal; retries?: boolean } = {}): Promise<T> {
   let model = s.model;
   for (let attempt = 0; ; attempt++) {
+    options.signal?.throwIfAborted();
     const res = await fetch("https://openrouter.ai/api/v1/chat/completions", {
       method: "POST",
+      ...(options.signal ? { signal: options.signal } : {}),
       headers: { Authorization: `Bearer ${s.key}`, "Content-Type": "application/json", "HTTP-Referer": window.location.origin, "X-Title": "SimpleGeoRef" },
       body: JSON.stringify({ model, temperature: 0, messages: [{ role: "system", content: system }, { role: "user", content: user }] }),
     });
     // A busy free model: switch to the free router, which picks one with capacity.
-    if (res.status === 429 && model.endsWith(":free")) { model = FREE_ROUTER; continue; }
-    if (res.status === 429 && attempt < 3) {
+    if (options.retries !== false && res.status === 429 && model.endsWith(":free") && attempt < 3) { model = FREE_ROUTER; continue; }
+    if (options.retries !== false && res.status === 429 && attempt < 3) {
       const wait = Number(res.headers.get("retry-after")) * 1000 || 8000 * (attempt + 1);
       await new Promise((r) => setTimeout(r, Math.min(wait, 30000)));
       continue;
@@ -51,7 +53,7 @@ export async function chatJson<T>(s: OrSettings, system: string, user: string): 
     if (j.error) throw new Error(`OpenRouter: ${j.error.message ?? "unknown error"}`);
     const content = j.choices?.[0]?.message?.content ?? "";
     try { return extractJson<T>(content); }
-    catch (e) { if (attempt < 2) continue; throw e; }
+    catch (e) { if (options.retries !== false && attempt < 2) continue; throw e; }
   }
 }
 

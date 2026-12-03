@@ -31,7 +31,7 @@ use the editor.
 
 ## Project rules
 - OpenRouter remains browser-only with the user's own localStorage key; Cloud powers shared web gazetteer caching, throttling and monitoring, never AI — keeps model keys off our servers.
-- Models only parse the locality and pick among gazetteer candidates; coordinates always come from the configured gazetteer plus `src/lib/georef.ts` maths — avoids hallucinated coordinates.
+- Models parse localities, choose gazetteer candidates or give evidence-bound advisory challenges; coordinates always come from the configured gazetteer plus `src/lib/georef.ts` maths — avoids hallucinated coordinates.
 - Uncertainty uses the point-radius method (place extent + distance precision + direction precision) in `src/lib/georef.ts`, tested in `src/test/georef.test.ts`.
 - Leaflet map (`src/components/LocalityMap.tsx`) is loaded with React.lazy behind ClientOnly — Leaflet touches window at import.
 - Country autocomplete uses a local ISO country list; pass the selection to every gazetteer query and both AI prompts so fallbacks cannot escape the country constraint.
@@ -47,11 +47,12 @@ use the editor.
 - Web IP limits use fixed minute buckets keyed by salted SHA-256 HMAC and are consumed only just before each uncached outgoing call; cache hits are exempt and stale buckets are cleaned on requests plus hourly cron — avoids charging repeat queries and retaining raw IPs.
 - Do not add public georeferencing routes or all-origin CORS to the web lookup — the retired external service must not bypass web-only usage safeguards.
 - Darwin Core preview, clipboard and CSV share `src/lib/darwin-core.ts` from the successful search snapshot plus the current adjusted point/radius/footprint; absent values stay blank and gazetteer matches stay unverified unless coordinates are validated — exports cannot drift or invent precision.
-- CSV exports are browser-generated UTF-8 files with quoted fields and delayed URL cleanup; keep details tabs in `GeoreferenceDetails` — downloads need no server changes and the map remains viewport-bound.
-- Resolve only one parsed reference query per explicit search and return busy/no-match without polling or fallbacks — every provider call stays tied to a user action.
-- Share OSM attribution and clipboard provenance helpers in src/lib/osm.ts — result/map attribution and all georeference exports stay consistent.
+- Resolve one reference query per Find; user-confirmed auto-runs process at most 100 rows sequentially, pausing from completion with no retries and keeping local drafts separate from Saved reviews — bulk suggestions never imply a decision.
+- CSV/clipboard use shared DwC/OSM helpers and browser UTF-8 downloads with delayed URL cleanup — exports preserve provenance.
 - GBIF batch search uses the public GBIF API in the browser and reuses GeoreferenceWorkspace for row-Find lookups or lookup-free validation of existing coordinates; reviews are stored locally by occurrence ID against immutable GBIF snapshots, preserving original metadata and footprint until edited — never alters source records.
 - Batch decisions store an immutable occurrence snapshot, explicit review status and optional georeference separately; only Save moves a record to Reviewed, cancel discards pending choices — records can be reviewed without coordinates or a lookup.
-- Batch tables share a controlled tab view and sort state, rendering only the active table — maximises record space while preserving review navigation.
-- GBIF searches automatically fetch sequential API pages up to the configured batch cap, show progress/partial totals, and render large tables with measured virtual rows — keeps scrolling usable without implying incomplete datasets are complete.
+- Batch tabs share sort state and render only the active table — preserves review space.
+- GBIF loads sequential pages to the configured cap, reports partial totals and virtualizes large tables — scrolling never implies completeness.
 - Specimen uploads (GBIF/DwC CSV/TSV) parse in-browser via `parseOccurrenceFile`; no gbifID → negative key, no GBIF link — uploads stay local and never pose as GBIF records. `TEMPLATE_FIELDS` drives the downloadable template.
+
+- Record client-stage durations on results; advisory challenges use safeguarded reverse evidence and point terrain samples, never claim boundary containment or alter coordinates/status — timing and critique cannot manufacture precision.

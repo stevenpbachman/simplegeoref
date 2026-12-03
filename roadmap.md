@@ -20,3 +20,8 @@
 - [x] Copy Darwin Core field names and values from the single-search result window.
 - [x] Test the copied text and verify the button in the app.
 - [x] Offer a downloadable specimen template CSV with the columns the uploader accepts.
+
+- [x] Record search-stage timing, cache provenance and CSV durations.
+- [x] Add capped sequential auto-find and challenge runs with local drafts and Stop.
+- [x] Add advisory challenge evidence, independent model selection and checks.
+- [x] Test timing, queue limits, decisions and the complete upload–auto-find–review flow.

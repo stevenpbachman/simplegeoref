@@ -1,6 +1,7 @@
 import { findCountry } from "./countries";
 import { csvCell, DARWIN_CORE_FIELDS, type DarwinCoreRow } from "./darwin-core";
 import type { Result } from "./resolve";
+import type { ChallengeReport } from "./challenge";
 import type { LatLng } from "./georef";
 
 export type Occurrence = {
@@ -21,6 +22,7 @@ export type Review = {
   result: Result; standard: DarwinCoreRow; point: LatLng; radius: number | null;
   mode: "radius" | "circle" | "area"; band: { on: boolean; min: number; max: number };
   flag?: ReviewFlag;
+  challenge?: ChallengeReport;
 };
 export type ReviewInitial = {
   locality: string; country: string; elevation: { min: number; max: number } | null;
@@ -34,8 +36,8 @@ export function decisionStatus(valid: boolean, couldBeImproved: boolean): Review
   return valid ? couldBeImproved ? "valid · could be improved" : "valid · good as it gets" : "not valid";
 }
 export function reviewedBatchCsv(rows: SavedBatchReview[]): string {
-  const fields = ["gbifID", "occurrenceID", "scientificName", "catalogNumber", "recordedBy", "recordNumber", "year", "reviewStatus", ...DARWIN_CORE_FIELDS];
-  return [fields.map(csvCell).join(","), ...rows.map(({ occurrence, review, status }) => [String(occurrence.key), occurrence.occurrenceID ?? "", occurrence.scientificName ?? "", occurrence.catalogNumber ?? "", occurrence.recordedBy ?? "", occurrence.recordNumber ?? "", occurrenceYear(occurrence), status, ...DARWIN_CORE_FIELDS.map((key) => review?.standard[key] ?? (occurrence[key] === undefined ? "" : String(occurrence[key])))].map(csvCell).join(","))].join("\r\n") + "\r\n";
+  const fields = ["gbifID", "occurrenceID", "scientificName", "catalogNumber", "recordedBy", "recordNumber", "year", "reviewStatus", "searchSeconds", ...DARWIN_CORE_FIELDS];
+  return [fields.map(csvCell).join(","), ...rows.map(({ occurrence, review, status }) => [String(occurrence.key), occurrence.occurrenceID ?? "", occurrence.scientificName ?? "", occurrence.catalogNumber ?? "", occurrence.recordedBy ?? "", occurrence.recordNumber ?? "", occurrenceYear(occurrence), status, review?.result.timing ? (review.result.timing.totalMs / 1000).toFixed(3) : "", ...DARWIN_CORE_FIELDS.map((key) => review?.standard[key] ?? (occurrence[key] === undefined ? "" : String(occurrence[key])))].map(csvCell).join(","))].join("\r\n") + "\r\n";
 }
 export function occurrenceLocality(row: Occurrence): string {
   return row.verbatimLocality?.trim() || row.locality?.trim() || "";

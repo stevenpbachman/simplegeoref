@@ -10,6 +10,8 @@ import { resolveLocality, type Result } from "@/lib/resolve";
 import { circleWkt } from "@/lib/georef";
 import { countries, findCountry } from "@/lib/countries";
 import { dwcClipboardText, toDarwinCore, type DarwinCoreRow } from "@/lib/darwin-core";
+import { ChallengePanel } from "./ChallengePanel";
+import type { ChallengeReport, ChallengeInput } from "@/lib/challenge";
 import { GeoreferenceDetails } from "@/components/GeoreferenceDetails";
 import { decisionStatus, hasCoordinates, reviewFlag, withOriginalRemarks, type Occurrence, type ReviewSubmission, type ReviewInitial, type ReviewStatus } from "@/lib/batch";
 import { attributedResult, OSM_ATTRIBUTION, OSM_COPYRIGHT_URL } from "@/lib/osm";
@@ -28,6 +30,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
   const [searchedCountry, setSearchedCountry] = useState(initial?.review?.standard.country ?? "");
   const [searchedLocality, setSearchedLocality] = useState(initial?.review?.standard.verbatimLocality ?? "");
   const [georeferencedDate, setGeoreferencedDate] = useState(initial?.review?.standard.georeferencedDate ?? "");
+  const [challenge, setChallenge] = useState<ChallengeReport | null>(initial?.review?.challenge ?? null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [res, setRes] = useState<Result | null>(initial?.review?.result ?? null);
@@ -94,6 +97,9 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
   const validationMode = !!original && (hasCoordinates(original) || !!initial?.review);
   const displayStandard = standard ? (original ? withOriginalRemarks(original, reviewedStandard ?? standard) : reviewedStandard) : null;
 
+  const challengeInput: ChallengeInput | null = res && point ? { locality: q, country: countryInput, ...(original?.stateProvince ? { stateProvince: original.stateProvince } : {}), point, radius, footprint: wkt, elevation: band.on ? { min: band.min, max: band.max } : null, result: res } : null;
+  const currentChallenge = challenge && challengeInput && JSON.stringify(challenge.input) === JSON.stringify(challengeInput) ? challenge : null;
+
   return (
     <div className="flex min-h-dvh flex-col bg-background md:h-dvh md:overflow-hidden">
       <header className="shrink-0 border-b border-border">
@@ -124,7 +130,7 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
           <label className="flex items-center gap-2 text-sm"><span className={!valid ? "font-semibold text-destructive" : "text-muted-foreground"}>Not valid</span><Switch className="data-[state=checked]:bg-success data-[state=unchecked]:bg-destructive" aria-label="Valid" checked={valid} onCheckedChange={setValid} disabled={busy} /><span className={valid ? "font-semibold text-success" : "text-muted-foreground"}>Valid</span></label>
           <label className={`flex items-center gap-2 border-l border-border pl-5 text-sm ${!valid ? "opacity-50" : ""}`}><span className={!couldBeImproved ? "font-semibold text-success" : "text-muted-foreground"}>Good as it gets</span><Switch className="data-[state=checked]:bg-destructive data-[state=unchecked]:bg-success" aria-label="Could be improved" checked={couldBeImproved} onCheckedChange={setCouldBeImproved} disabled={busy || !valid} /><span className={couldBeImproved ? "font-semibold text-destructive" : "text-muted-foreground"}>Could be improved</span></label>
         </div>
-        <Button size="sm" disabled={busy} onClick={() => onSave({ status, review: reviewedStandard && res && point && flag ? { standard: { ...reviewedStandard, georeferenceRemarks: `${originalCoordinates ? original?.georeferenceRemarks ?? "" : reviewedStandard.georeferenceRemarks} Review status: ${status}.`.trim() }, result: res, point, radius, mode, band, flag } : null })}><Save />Save & return</Button>
+        <Button size="sm" disabled={busy} onClick={() => onSave({ status, review: reviewedStandard && res && point && flag ? { standard: { ...reviewedStandard, georeferenceRemarks: `${originalCoordinates ? original?.georeferenceRemarks ?? "" : reviewedStandard.georeferenceRemarks} Review status: ${status}.`.trim() }, result: res, point, radius, mode, band, flag, ...(currentChallenge ? { challenge: currentChallenge } : {}) } : null })}><Save />Save & return</Button>
       </div>}
       <main className="mx-auto flex w-full max-w-7xl flex-1 flex-col gap-3 px-4 py-3 md:min-h-0">
         <form onSubmit={(e) => { e.preventDefault(); void run(q); }} className="flex shrink-0 flex-wrap gap-2">
@@ -191,6 +197,8 @@ export function GeoreferenceWorkspace({ initial, onSave, onCancel, recordLabel, 
                 </>
               )}
             </div>
+
+            {challengeInput && <ChallengePanel input={challengeInput} settings={ai} report={challenge} onReport={setChallenge} disabled={busy} />}
 
             {res && displayStandard && <GeoreferenceDetails result={res} country={searchedCountry} standard={displayStandard} />}
 

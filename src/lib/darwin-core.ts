@@ -28,6 +28,7 @@ export function toDarwinCore(input: StandardResultInput): DarwinCoreRow {
   const resized = radius !== result.radius;
   const protocol = result.usedAi ? "SimpleGeoRef AI-assisted gazetteer lookup" : "SimpleGeoRef gazetteer lookup";
   const remarks = [
+    result.timing ? `Resolved in ${(result.timing.totalMs / 1000).toFixed(2)} s (AI ${((result.timing.parseMs + result.timing.pickMs) / 1000).toFixed(2)} s, gazetteer ${(result.timing.gazetteerMs / 1000).toFixed(2)} s${result.timing.cached ? ", cached" : ""}).` : "",
     `Reference place: ${result.chosen.name}.`, result.reasoning,
     result.usedAi && result.model ? `AI model: ${result.model} via OpenRouter; coordinates from Nominatim / OpenStreetMap.` : "No AI used.",
     result.parsed.offset ? `Offset: ${result.parsed.offset.distance} ${result.parsed.offset.unit} ${result.parsed.offset.direction}.` : "",

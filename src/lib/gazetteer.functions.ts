@@ -2,7 +2,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import type { WebLookup } from "./gazetteer.server";
 
-export const webQuerySchema = z.object({ locality: z.string().trim().min(1).max(300), country: z.string().trim().max(100).default("") });
+export const webQuerySchema = z.object({ locality: z.string().trim().min(1).max(300), country: z.string().trim().max(100).default(""), reverse: z.object({ lat: z.number().min(-90).max(90), lng: z.number().min(-180).max(180) }).optional() });
 export type WebQuery = z.infer<typeof webQuerySchema>;
 
 // App-internal POST: Start's CSRF middleware blocks cross-site invocation.
