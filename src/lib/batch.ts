@@ -169,3 +169,53 @@ export function batchCsv(rows: { occurrence: Occurrence; review: Review }[]): st
   const fields = ["gbifID", "occurrenceID", "scientificName", "catalogNumber", "recordedBy", "recordNumber", "year", "reviewFlag", ...DARWIN_CORE_FIELDS];
   return [fields.map(csvCell).join(","), ...rows.map(({ occurrence, review }) => [String(occurrence.key), occurrence.occurrenceID ?? "", occurrence.scientificName ?? "", occurrence.catalogNumber ?? "", occurrence.recordedBy ?? "", occurrence.recordNumber ?? "", occurrenceYear(occurrence), review.flag ?? "", ...DARWIN_CORE_FIELDS.map((key) => review.standard[key] ?? "")].map(csvCell).join(","))].join("\r\n") + "\r\n";
 }
+const NUMBER_FIELDS = new Set(["decimalLatitude", "decimalLongitude", "coordinateUncertaintyInMeters", "year", "elevation"]);
+const OCCURRENCE_FIELDS = ["scientificName", "catalogNumber", "country", "countryCode", "locality", "verbatimLocality", "stateProvince", "county", "municipality", "institutionCode", "collectionCode", "recordedBy", "recordNumber", "year", "eventDate", "basisOfRecord", "minimumElevationInMeters", "maximumElevationInMeters", "elevation", "verbatimElevation", "decimalLatitude", "decimalLongitude", "coordinateUncertaintyInMeters", "geodeticDatum", "footprintWKT", "footprintSRS", "georeferenceRemarks", "georeferenceSources", "georeferenceProtocol", "georeferencedDate", "georeferenceVerificationStatus", "datasetName", "occurrenceID", "georeferencedBy", "georeferenceDocumentedBy", "coordinatePrecision", "pointRadiusSpatialFit", "footprintSpatialFit", "verbatimCoordinates", "verbatimLatitude", "verbatimLongitude", "verbatimCoordinateSystem", "verbatimSRS"] as const;
+function splitDelimited(text: string, delimiter: string): string[][] {
+  const rows: string[][] = []; let row: string[] = []; let cell = ""; let quoted = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c === '"' && text[i + 1] === '"') { cell += '"'; i++; }
+      else if (c === '"') quoted = false;
+      else cell += c;
+    } else if (c === '"' && cell === "") quoted = true;
+    else if (c === delimiter) { row.push(cell); cell = ""; }
+    else if (c === "\n" || c === "\r") {
+      if (c === "\r" && text[i + 1] === "\n") i++;
+      row.push(cell); rows.push(row); row = []; cell = "";
+    } else cell += c;
+  }
+  if (cell !== "" || row.length) { row.push(cell); rows.push(row); }
+  return rows.filter((r) => r.some((v) => v.trim() !== ""));
+}
+function textKey(value: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < value.length; i++) { h ^= value.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return -((h >>> 0) + 1);
+}
+/** Uploaded files use GBIF download column names (tab or comma separated). Rows without gbifID get stable negative keys. */
+export function parseOccurrenceFile(text: string, fileName = "upload"): Occurrence[] {
+  const clean = text.replace(/^\uFEFF/, "");
+  const firstLine = clean.split(/\r?\n/, 1)[0] ?? "";
+  const rows = splitDelimited(clean, firstLine.includes("\t") ? "\t" : firstLine.includes(";") && !firstLine.includes(",") ? ";" : ",");
+  const header = (rows.shift() ?? []).map((h) => h.trim().replace(/^.*[:/#]/, "").toLowerCase());
+  const index = (name: string) => header.indexOf(name.toLowerCase());
+  const keyColumn = [index("gbifID"), index("key")].find((i) => i >= 0) ?? -1;
+  if (index("locality") < 0 && index("verbatimLocality") < 0 && index("decimalLatitude") < 0) throw new Error("The file needs GBIF / Darwin Core column names, including locality or decimalLatitude.");
+  const seen = new Set<number>();
+  return rows.map((cells, rowIndex) => {
+    const row: Record<string, string | number> = {};
+    for (const field of OCCURRENCE_FIELDS) {
+      const value = cells[index(field)]?.trim();
+      if (index(field) < 0 || !value) continue;
+      const n = Number(value);
+      if (NUMBER_FIELDS.has(field)) { if (Number.isFinite(n)) row[field] = n; } else row[field] = value;
+    }
+    const id = Number(cells[keyColumn]?.trim());
+    let key = keyColumn >= 0 && Number.isSafeInteger(id) && id > 0 ? id : textKey(`${fileName}|${row["occurrenceID"] ?? ""}|${row["catalogNumber"] ?? ""}|${rowIndex}`);
+    while (seen.has(key)) key = key > 0 ? textKey(`${key}|${rowIndex}`) : key - 1;
+    seen.add(key);
+    return { ...row, key } as Occurrence;
+  });
+}

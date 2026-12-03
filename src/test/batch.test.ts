@@ -146,3 +146,20 @@ describe("GBIF batch rules", () => {
     expect(occurrenceYear({ key: 1, eventDate: "2001-06-12" })).toBe("2001");
   });
 });
+import { parseOccurrenceFile as parseUpload } from "@/lib/batch";
+describe("uploaded specimen files", () => {
+  it("reads GBIF tab-separated downloads with gbifID keys and numbers", () => {
+    const rows = parseUpload("gbifID\tlocality\tdecimalLatitude\tdecimalLongitude\trecordedBy\tyear\n123\tZomba\t-15.38\t35.31\tBachman\t1990\n");
+    expect(rows).toEqual([{ key: 123, locality: "Zomba", decimalLatitude: -15.38, decimalLongitude: 35.31, recordedBy: "Bachman", year: 1990 }]);
+  });
+  it("reads quoted CSV and gives rows without gbifID distinct local keys", () => {
+    const rows = parseUpload('catalogNumber,locality,country\r\nK1,"Mulanje, near ""Likhubula""",Malawi\r\nK2,Zomba,\r\n', "kew.csv");
+    expect(rows[0]?.locality).toBe('Mulanje, near "Likhubula"');
+    expect(rows[1]?.country).toBeUndefined();
+    expect(rows[0]!.key).toBeLessThan(0);
+    expect(rows[0]!.key).not.toBe(rows[1]!.key);
+  });
+  it("rejects files without locality or coordinate columns", () => {
+    expect(() => parseUpload("name,notes\na,b\n")).toThrow(/column names/);
+  });
+});

@@ -54,3 +54,4 @@ use the editor.
 - Batch decisions store an immutable occurrence snapshot, explicit review status and optional georeference separately; only Save moves a record to Reviewed, while cancel discards pending choices — supports reviewing records even without coordinates or a successful lookup.
 - Batch tables share a controlled tab view and sort state, rendering only the active table — maximises record space while preserving review navigation.
 - GBIF searches automatically fetch sequential API pages up to the configured batch cap, show progress/partial totals, and render large tables with measured virtual rows — keeps scrolling usable without implying incomplete datasets are complete.
+- Specimen uploads (GBIF/DwC-header CSV/TSV) parse in-browser via `parseOccurrenceFile`; no gbifID → negative key, no GBIF link — uploads stay local and never pose as GBIF records.
