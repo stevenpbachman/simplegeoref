@@ -213,7 +213,7 @@ export function BatchPage() {
   return <div className="flex h-dvh flex-col overflow-hidden bg-background">
     <header className="shrink-0 border-b border-border">
       <div className="mx-auto flex flex-wrap items-center justify-between gap-3 px-4 py-3">
-        <div className="flex items-center gap-3"><Layers className="h-6 w-6 text-primary" /><div><h1 className="font-display text-2xl">GBIF batch review</h1><p className="text-xs text-muted-foreground">Species occurrences</p></div></div>
+        <div className="flex items-center gap-3"><Layers className="h-6 w-6 text-primary" /><div><h1 className="font-display text-2xl">Batch review</h1><p className="text-xs text-muted-foreground">Species occurrences</p></div></div>
         <div className="flex flex-wrap items-center gap-3"><label className="flex items-center gap-2 text-sm font-medium"><Switch aria-label="Use AI for batch georeferencing" checked={aiEnabled && !!ai.key} disabled={!ai.key || busy} onCheckedChange={setAiEnabled} />AI</label><AiSettings value={ai} onSave={(s) => { setAi(s); saveOrSettings(s); }} /><Button asChild variant="outline" size="sm"><Link to="/"><MapPin />Single search</Link></Button><Button asChild variant="ghost" size="sm"><Link to="/about">About</Link></Button></div>
       </div>
     </header>
